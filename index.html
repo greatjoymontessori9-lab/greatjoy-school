@@ -5,7 +5,7 @@
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{
-var B='2026.11.21-j';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.11.21-k';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -12826,7 +12826,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.11.21-j';
+const APP_VERSION = '2026.11.21-k';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
@@ -15157,6 +15157,9 @@ function exFix(d){
   ['pre', 'pri', 'jhs', 'label', 'time'].forEach(k => { delete d[k]; });
   return d;
 }
+function exAnyNote(){ return ((DATA.examDuty && DATA.examDuty.days) || []).some(d => EXS.some(s => d[s.id] && d[s.id].warn && d[s.id].warnOff !== d[s.id].warn)); }
+function exDismiss(date, ses){ const d = ((DATA.examDuty && DATA.examDuty.days) || []).find(x => x.date === date); if (!d || !d[ses]) return; d[ses].warnOff = d[ses].warn; exSave(); renderExamDuty(); }
+function exDismissAll(){ ((DATA.examDuty && DATA.examDuty.days) || []).forEach(d => EXS.forEach(s => { if (d[s.id] && d[s.id].warn) d[s.id].warnOff = d[s.id].warn; })); exSave(); toast('Red notes removed. A new note shows only if the timetable changes and a new problem appears.'); renderExamDuty(); }
 function exSave(){ markMetaDirty('examDuty'); saveData(); }
 function exDayName(iso){ return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(iso + 'T00:00:00').getDay()]; }
 function exAwayMin(tid, iso){ try{ return ttAwayFor(tid, exDayName(iso)).reduce((a, x) => a + Math.max(0, x[1] - x[0]), 0); }catch(e){ return 0; } }
@@ -15229,7 +15232,8 @@ function exPlanHtml(isAdm){
   h += '<div class="hs-tabs" style="margin-bottom:10px;">' + w.days.map(x => '<button type="button" class="hs-tab' + (x.date === d.date ? ' on' : '') + '" onclick="EX.day=\'' + x.date + '\';renderExamDuty()">' + escapeHtml(exDayName(x.date).slice(0, 3) + ' ' + new Date(x.date + 'T00:00:00').getDate()) + '</button>').join('') + '</div>';
   h += '<datalist id="ex-subs">' + exSubjects().map(s => '<option value="' + escapeHtml(s) + '">').join('') + '</datalist>';
   h += '<div class="ex-day"><div class="ex-dh"><b>' + exFmt(d.date) + '</b>' + (isAdm ? '<button class="btn btn-sm" onclick="exDelDay(\'' + d.date + '\')">Remove day</button>' : '') + '</div>';
-  EXS.forEach(s => { const o = d[s.id]; if (o.warn) h += '<div class="ex-warn">' + s.name + ': ' + escapeHtml(o.warn) + '</div>'; });
+  EXS.forEach(s => { const o = d[s.id]; if (o.warn && o.warnOff !== o.warn) h += '<div class="ex-warn" style="display:flex;gap:10px;align-items:flex-start;"><span style="flex:1;">' + s.name + ': ' + escapeHtml(o.warn) + '</span>' + (isAdm ? '<button type="button" title="Remove this note" onclick="exDismiss(\'' + d.date + '\',\'' + s.id + '\')" style="background:none;border:0;color:#b42318;font-size:20px;line-height:1;cursor:pointer;padding:0 4px;">&times;</button>' : '') + '</div>'; });
+  if (isAdm && exAnyNote()) h += '<div style="margin:0 0 6px;"><button type="button" class="btn btn-sm" onclick="exDismissAll()">Remove all red notes</button></div>';
   if (isAdm) h += '<div class="ex-all">' + EXS.map(s => '<div class="field"><label>' + s.name + ': same paper for every class</label><div style="display:flex;gap:6px;"><input type="text" list="ex-subs" id="ex-all-' + s.id + '" placeholder="e.g. Writing"><button class="btn btn-sm" onclick="exAll(\'' + d.date + '\',\'' + s.id + '\')">Apply</button></div></div>').join('') + EXS.map(s => '<div class="field"><label>' + s.name + ' time</label><input type="text" placeholder="' + s.ph + '" value="' + escapeHtml(d[s.id].time) + '" onchange="exField(\'' + d.date + '\',\'' + s.id + '\',this.value)"></div>').join('') + '</div>';
   else h += '<div class="hint">' + EXS.map(s => s.name + (d[s.id].time ? ' ' + escapeHtml(d[s.id].time) : '')).join(' · ') + '</div>';
   h += '<div style="overflow:auto;"><table class="ex-tbl"><thead><tr><th>Class</th>' + EXS.map(s => '<th>' + s.name + ' paper</th><th>' + s.name + ' invigilator</th>').join('') + '</tr></thead><tbody>'
