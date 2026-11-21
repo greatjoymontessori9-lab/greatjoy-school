@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.11.21-m';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.11.21-n';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -1219,8 +1219,32 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
               <option value="paid">Paid in full</option>
               <option value="over">Overpaid</option>
             </select>
+            <select id="student-photo-filter" onchange="renderStudents()">
+              <option value="all">Photo: any</option>
+              <option value="with">With photo</option>
+              <option value="without">No photo</option>
+            </select>
+            <select id="student-contact-filter" onchange="renderStudents()">
+              <option value="all">Parent contact: any</option>
+              <option value="phone">Has phone number</option>
+              <option value="nophone">No phone number</option>
+              <option value="email">Has email</option>
+              <option value="none">No phone and no email</option>
+            </select>
+            <select id="student-bday-filter" onchange="renderStudents()">
+              <option value="all">Birthday: any</option>
+              <option value="today">Today</option>
+              <option value="week">Next 7 days</option>
+              <option value="month">This month</option>
+              <option value="next">Next month</option>
+              <option value="none">No birthday recorded</option>
+              <optgroup label="By month">
+                <option value="m1">January</option><option value="m2">February</option><option value="m3">March</option><option value="m4">April</option><option value="m5">May</option><option value="m6">June</option><option value="m7">July</option><option value="m8">August</option><option value="m9">September</option><option value="m10">October</option><option value="m11">November</option><option value="m12">December</option>
+              </optgroup>
+            </select>
             <select id="student-sort" onchange="renderStudents()">
               <option value="name">Sort: Name (A-Z)</option>
+              <option value="bday">Sort: Birthday (next first)</option>
               <option value="class">Sort: Class</option>
               <option value="balance">Sort: Balance (highest first)</option>
             </select>
@@ -5548,11 +5572,32 @@ function renderStudents(){
   else if (enrollFilter === 'withdrawn') list = list.filter(x => x.s.status==='withdrawn');
   if (q) list = list.filter(x => x.s.name.toLowerCase().includes(q));
   if (classFilter !== 'all') list = list.filter(x => x.s.class === classFilter);
+  const phF = (document.getElementById('student-photo-filter') || {}).value || 'all';
+  const ctF = (document.getElementById('student-contact-filter') || {}).value || 'all';
+  const bdF = (document.getElementById('student-bday-filter') || {}).value || 'all';
+  if (phF === 'with') list = list.filter(x => !!x.s.photo);
+  else if (phF === 'without') list = list.filter(x => !x.s.photo);
+  const hasPh = s => String(s.guardianPhone || '').replace(/\D/g, '').length >= 7, hasEm = s => /\S+@\S+/.test(String(s.guardianEmail || ''));
+  if (ctF === 'phone') list = list.filter(x => hasPh(x.s));
+  else if (ctF === 'nophone') list = list.filter(x => !hasPh(x.s));
+  else if (ctF === 'email') list = list.filter(x => hasEm(x.s));
+  else if (ctF === 'none') list = list.filter(x => !hasPh(x.s) && !hasEm(x.s));
+  const bdParts = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s.dob || '')); return m ? { m: +m[2], d: +m[3] } : null; };
+  const bdDays = s => { const p = bdParts(s); if (!p) return 9999; const t = new Date(); t.setHours(0, 0, 0, 0); let n = new Date(t.getFullYear(), p.m - 1, p.d); if (n < t) n = new Date(t.getFullYear() + 1, p.m - 1, p.d); return Math.round((n - t) / 86400000); };
+  if (bdF !== 'all'){
+    const nowM = new Date().getMonth() + 1;
+    list = list.filter(x => { const p = bdParts(x.s); if (bdF === 'none') return !p; if (!p) return false;
+      if (bdF === 'today') return bdDays(x.s) === 0; if (bdF === 'week') return bdDays(x.s) <= 7;
+      if (bdF === 'month') return p.m === nowM; if (bdF === 'next') return p.m === (nowM % 12) + 1;
+      return p.m === +bdF.slice(1); });
+  }
   if (filter === 'owing') list = list.filter(x => x.st.feeKnown && x.st.balance > 0);
   if (filter === 'paid') list = list.filter(x => x.st.feeKnown && x.st.balance === 0);
   if (filter === 'over') list = list.filter(x => x.st.feeKnown && x.st.balance < 0);
 
-  if (sortBy === 'class'){
+  if (sortBy === 'bday'){
+    list.sort((a,b)=> bdDays(a.s) - bdDays(b.s) || a.s.name.localeCompare(b.s.name));
+  } else if (sortBy === 'class'){
     list.sort((a,b)=> a.s.class.localeCompare(b.s.class) || a.s.name.localeCompare(b.s.name));
   } else if (sortBy === 'balance'){
     list.sort((a,b)=> (b.st.feeKnown?b.st.balance:-Infinity) - (a.st.feeKnown?a.st.balance:-Infinity));
@@ -5574,7 +5619,7 @@ function renderStudents(){
   assignMissingIds();
   const rows = list.map(({s, st}) => `
     <tr>
-      <td>${escapeHtml(s.name)}<div style="font-size:10.5px;color:var(--muted,#777);letter-spacing:.02em;">${escapeHtml(s.idCardNo || '')}</div></td>
+      <td>${escapeHtml(s.name)}<div style="font-size:10.5px;color:var(--muted,#777);letter-spacing:.02em;">${escapeHtml(s.idCardNo || '')}</div>${stuMiniInfo(s)}</td>
       <td>${escapeHtml(s.class)}</td>
       <td class="num-cell">${st.feeKnown ? fmtMoney(st.fee) : '—'}${feePlanCell(s, st)}</td>
       <td class="num-cell">${st.carry ? fmtMoney(st.carry) : '—'}</td>
@@ -5599,6 +5644,14 @@ function renderStudents(){
       <th>Name</th><th>Class</th><th>Fee</th><th>Carried Fwd</th><th>Paid</th><th>Balance</th><th>Status</th><th></th><th class="admin-only"></th>
     </tr></thead><tbody>${rows}</tbody></table>`;
   document.querySelectorAll('#students-table-wrap .admin-only').forEach(el => el.style.display = isAdmin ? '' : 'none');
+}
+function stuMiniInfo(s){
+  const p = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s.dob || '')), M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const bits = [];
+  bits.push(s.photo ? '📷' : '<span title="No photo" style="opacity:.45;">📷✗</span>');
+  if (p) bits.push('🎂 ' + (+p[3]) + ' ' + M[+p[2] - 1]);
+  const ph = String(s.guardianPhone || '').trim(); if (ph) bits.push('📞 ' + escapeHtml(ph));
+  return '<div style="font-size:10.5px;color:var(--muted,#777);margin-top:2px;">' + bits.join(' &nbsp; ') + '</div>';
 }
 function feePlanCell(s, st){
   const can = session.role === 'admin' || session.role === 'cashier';
@@ -12831,7 +12884,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.11.21-m';
+const APP_VERSION = '2026.11.21-n';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
@@ -14168,7 +14221,7 @@ function accessNavApply(){
   gjNavRefresh();
 }
 /* ---------- the tick-box access editor ---------- */
-function accessSummary(rec){ const a = accessOf(rec); return a.length ? a.length + ' extra page' + (a.length === 1 ? '' : 's') + ' ticked' : 'own pages only'; }
+function accessSummary(rec){ const a = accessOf(rec); const t = a.length ? a.length + ' extra page' + (a.length === 1 ? '' : 's') + ' ticked' : 'own pages only'; return rec && rec.houseManage ? t + ' + manages Houses' : t; }
 function openAccessEditor(kind, id){
   if (session.role !== 'admin' || session.assistant) return;
   let rec = null, name = 'Cashier', cur;
@@ -14188,7 +14241,8 @@ function openAccessEditor(kind, id){
   let ov = document.getElementById('acx-ov');
   if (!ov){ ov = document.createElement('div'); ov.id = 'acx-ov'; ov.onclick = e => { if (e.target === ov) ov.style.display = 'none'; }; document.body.appendChild(ov); }
   ov.dataset.kind = kind; ov.dataset.id = id || '';
-  ov.innerHTML = '<div class="acx-box"><h3>Page access — ' + escapeHtml(name) + '</h3><p class="hint">' + note + (kind === 'cashier' ? '' : escapeHtml(name) + ' may open. ') + 'Changes apply at once, even if they are logged in. ⚠ marks pages with private or powerful settings.</p><div class="acx-presets">' + presets + '</div>' + groups
+  const hm = kind === 'teacher' ? '<div class="acx-g"><div class="acx-gh"><strong>Houses</strong></div><div class="acx-items"><label class="acx-i" style="grid-column:1/-1;"><input type="checkbox" id="acx-hm"' + (rec && rec.houseManage ? ' checked' : '') + '><span>Can manage Houses (add points, move people, set up)</span></label></div></div>' : '';
+  ov.innerHTML = '<div class="acx-box"><h3>Page access — ' + escapeHtml(name) + '</h3><p class="hint">' + note + (kind === 'cashier' ? '' : escapeHtml(name) + ' may open. ') + 'Changes apply at once, even if they are logged in. ⚠ marks pages with private or powerful settings.</p><div class="acx-presets">' + presets + '</div>' + hm + groups
     + '<div class="acx-foot">' + (rec ? '<button type="button" class="btn btn-sm" onclick="acxResetPw()">Reset password</button>' : '<span></span>') + '<span><button type="button" class="btn" onclick="document.getElementById(\'acx-ov\').style.display=\'none\'">Cancel</button> <button type="button" class="btn btn-primary" onclick="accessSave()">Save access</button></span></div></div>';
   ov.style.display = 'flex';
 }
@@ -14210,6 +14264,7 @@ function accessSave(){
   else {
     const rec = kind === 'teacher' ? (DATA.teachers || []).find(x => x.id === id) : nonTeachingList().find(x => x.id === id); if (!rec) return;
     rec.access = arr; rec.assistant = arr.length > 0; rec.updatedAt = new Date().toISOString();
+    if (kind === 'teacher'){ const hb = document.getElementById('acx-hm'); rec.houseManage = !!(hb && hb.checked); }
     if (kind === 'staff') markMetaDirty('staff');
     saveData(); toast(rec.name + ': access saved.');
   }
@@ -14979,6 +15034,12 @@ function houseMergeIn(sv){
   if (extra) setTimeout(() => { try{ markMetaDirty('houses'); saveData(); }catch(e){} }, 50);
 }
 function houseSave(){ markMetaDirty('houses'); saveData(); }
+function houseCanManage(){
+  if (!session) return false;
+  if (session.role === 'admin') return true;
+  if (session.role === 'teacher'){ try{ const r = getTeacherObj(); return !!(r && r.houseManage); }catch(e){} }
+  return false;
+}
 function houseCurTerm(){ const s = (DATA.academic && DATA.academic.settings) || {}; return { term: String(s.term || ''), year: String(s.year || '') }; }
 function houseTotals(filter){
   const H = houseData(), cur = houseCurTerm(), t = {}; HOUSES.forEach(h => { t[h.id] = 0; });
@@ -15008,7 +15069,8 @@ function houseBadgeHtml(key){
 function houseTab(t){ HS.tab = t; HS.pg = 0; HS.hpg = 0; renderHouses(); }
 function renderHouses(){
   const root = document.getElementById('hs-root'); if (!root) return;
-  const isAdm = session && session.role === 'admin';
+  const isAdm = houseCanManage();
+  if (!isAdm && (HS.tab === 'points' || HS.tab === 'setup')) HS.tab = 'board';
   try{ if (houseAssignAll()) saveData(); }catch(e){}
   const tabs = [['board', 'Scoreboard'], ['members', 'Houses'], ['history', 'History']].concat(isAdm ? [['points', 'Add points'], ['setup', 'Setup']] : []);
   let h = '<div class="hs-tabs">' + tabs.map(t => '<button type="button" class="hs-tab' + (HS.tab === t[0] ? ' on' : '') + '" onclick="houseTab(\'' + t[0] + '\')">' + t[1] + '</button>').join('') + '</div>';
