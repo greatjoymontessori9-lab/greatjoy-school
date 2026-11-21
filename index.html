@@ -4,8 +4,9 @@
 <!-- GJ-APP-PAGE -->
 
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{
-var B='2026.11.21-l';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+<meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
+try{
+var B='2026.11.21-m';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -19,8 +20,12 @@ var bar=document.createElement('div');bar.style.cssText='position:relative;width
 ld.appendChild(coin);ld.appendChild(msg);ld.appendChild(bar);de.appendChild(ld);
 var done=false,f=null;
 function bad(why){if(done)return;done=true;try{localStorage.setItem('gj_upd_bad',V);localStorage.removeItem('gj_upd_ver');sessionStorage.setItem('gj_upd_msg',why+' ('+V+')');}catch(e){}msg.textContent='Could not install it. Opening your current version...';setTimeout(function(){location.replace(location.pathname+'?noupdate');},900);}
-var wd=setTimeout(function(){bad('The new version did not start');},15000);
-window.addEventListener('message',function(e){if(e.data==='gj-ready'&&!done){done=true;clearTimeout(wd);ld.style.transition='opacity .35s';ld.style.opacity='0';setTimeout(function(){if(ld.parentNode)ld.parentNode.removeChild(ld);},400);}});
+var lastErr='',parsed=false,tk=null;
+var wd=setTimeout(function(){clearInterval(tk);bad('The new version did not show'+(lastErr?' - '+lastErr:(parsed?' (it loaded but nothing appeared)':' (it did not finish loading)')));},30000);
+function show(){if(done)return;done=true;clearTimeout(wd);clearInterval(tk);ld.style.transition='opacity .35s';ld.style.opacity='0';setTimeout(function(){if(ld.parentNode)ld.parentNode.removeChild(ld);},400);}
+function seen(){try{var d=f.contentDocument,w=f.contentWindow;var ids=['app','gate-login','gate-setup'];for(var k=0;k<ids.length;k++){var el=d.getElementById(ids[k]);if(el&&w.getComputedStyle(el).display!=='none'&&el.offsetHeight>40)return true;}return false;}catch(e){return null;}}
+window.addEventListener('message',function(e){if(done)return;if(e.data&&e.data.gjerr){lastErr=e.data.gjerr;return;}
+ if(e.data==='gj-ready'&&!parsed){parsed=true;msg.textContent='Starting the new version...';var n=0;tk=setInterval(function(){n++;var v=seen();if(v===true)show();else if(v===null&&n>12)show();},250);}});
 var r=indexedDB.open('gj_update',1);r.onupgradeneeded=function(){r.result.createObjectStore('kv');};
 r.onerror=function(){bad('Storage not available');};
 r.onsuccess=function(){try{var q=r.result.transaction('kv').objectStore('kv').get('pending');
@@ -12826,7 +12831,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.11.21-l';
+const APP_VERSION = '2026.11.21-m';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
