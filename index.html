@@ -5,7 +5,7 @@
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{
-var B='2026.11.21-k';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.11.21-l';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -12826,7 +12826,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.11.21-k';
+const APP_VERSION = '2026.11.21-l';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
@@ -15671,6 +15671,51 @@ const UPDATE_URL = 'https://greatjoymontessori9-lab.github.io/greatjoy-school/';
     };
     document.body.appendChild(b);
   }catch(e){}
+})();
+</script>
+<script id="gj-staffwatch">
+/* Staff changes reach every page by themselves: when a teacher or other staff member is added, changed, given or stripped of access, or removed,
+   Exam Duty, Duty Roster, Houses, Overview, Leaderboard and the menus are brought up to date; a removed person who is signed in is signed out. */
+(function(){
+  let lastPeople = null, lastAccess = null, lastIds = null, timer = null;
+  const peopleOf = () => (DATA.teachers || []).map(t => [t.id, t.name, t.gender, t.assistant ? 1 : 0, t.allocations || []]).concat((DATA.staff || []).map(o => [o.id, o.name, o.position || '', 0, []]));
+  const accessOf2 = () => (DATA.teachers || []).map(t => [t.id, t.assistant ? 1 : 0, t.access || null]).concat((DATA.staff || []).map(o => [o.id, o.assistant ? 1 : 0, o.access || null])).concat([DATA.cashierAccess || null]);
+  const idsOf = () => (DATA.teachers || []).map(t => t.id).concat((DATA.staff || []).map(o => o.id));
+  function watch(){
+    if (!DATA || !session || !session.role || session.role === 'proprietor'){ lastPeople = null; return; }
+    const p = JSON.stringify(peopleOf()), a = JSON.stringify(accessOf2()), ids = idsOf();
+    if (lastPeople === null){ lastPeople = p; lastAccess = a; lastIds = ids; return; }
+    if (p === lastPeople && a === lastAccess) return;
+    const removed = lastIds.filter(id => ids.indexOf(id) < 0), peopleChanged = p !== lastPeople, accessChanged = a !== lastAccess;
+    lastPeople = p; lastAccess = a; lastIds = ids;
+    clearTimeout(timer); timer = setTimeout(() => ripple(removed, peopleChanged, accessChanged), 80);
+  }
+  function ripple(removed, peopleChanged, accessChanged){
+    try{
+      if (peopleChanged){
+        if (removed.length){
+          const H = DATA.houses; if (H && H.mem){ removed.forEach(id => { delete H.mem['t:' + id]; delete H.mem['o:' + id]; }); try{ markMetaDirty('houses'); }catch(e){} }
+          const X = DATA.examDuty; if (X){ X.exclude = (X.exclude || []).filter(t => removed.indexOf(t) < 0); (X.days || []).forEach(d => EXS.forEach(se => { const o = d[se.id]; if (o && o.inv) Object.keys(o.inv).forEach(c => { o.inv[c] = (o.inv[c] || []).filter(t => removed.indexOf(t) < 0); }); })); }
+          const R = DATA.dutyRoster; if (R){ R.exclude = (R.exclude || []).filter(t => removed.indexOf(t) < 0); (R.weeks || []).forEach(w => { ['tM', 'tF'].forEach(f => { if (removed.indexOf(w[f]) >= 0) w[f] = ''; }); }); try{ markMetaDirty('dutyRoster'); }catch(e){} }
+        }
+        try{ houseAssignAll(); }catch(e){}
+        const X2 = DATA.examDuty; if (X2 && (X2.days || []).length){ try{ exGenerate(true); markMetaDirty('examDuty'); }catch(e){ console.error(e); } }
+        const R2 = DATA.dutyRoster; if (R2 && (R2.weeks || []).length){ try{ dutyGenerate(); }catch(e){ console.error(e); } }
+        saveData();
+      }
+      /* the person using the app right now */
+      if (session.role === 'teacher' && session.teacherId && !(DATA.teachers || []).some(t => t.id === session.teacherId) ||
+          session.staffId && !nonTeachingList().some(o => o.id === session.staffId)){
+        toast('Your account was removed by the admin. You have been signed out.'); setTimeout(() => { try{ doLogout(); }catch(e){ location.reload(); } }, 1200); return;
+      }
+      if (accessChanged && session.role !== 'admin' || (accessChanged && session.assistant)){ try{ accessRecompute(); accessNavApply(); }catch(e){} }
+      const cur = document.querySelector('.view.active'), name = cur ? cur.id.replace(/^view-/, '') : '';
+      if (['overview', 'examduty', 'houses', 'leaderboard', 'departments', 'duty', 'dashboard'].indexOf(name) >= 0){ try{ showView(name); }catch(e){} }
+      if (session.role === 'admin') toast(peopleChanged ? 'Staff list changed: Exam Duty, Duty Roster, Houses and the other pages are updated.' : 'Access updated.');
+    }catch(e){ console.error('Staff update failed', e); }
+  }
+  const orig = window.saveData;
+  window.saveData = function(){ const r = orig.apply(this, arguments); try{ watch(); }catch(e){} return r; };
 })();
 </script>
 </body>
