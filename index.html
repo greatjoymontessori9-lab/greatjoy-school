@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.02-a';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.02-b';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -3442,6 +3442,8 @@ function ovAttFor(classes){
   const today = todayStr(), days = new Set(); cal.weeks.forEach(w => w.forEach(d => { if (d.status === 'school' && d.date <= today) days.add(d.date); }));
   if (!days.size) return null;
   let rec = 0, exp = 0, pres = 0, marked = 0;
+  classes = classes.filter(c => !noReportClass(c));
+  if (!classes.length) return null;
   classes.forEach(c => { const key = attClassKey(c); exp += days.size; (DATA.attendance || []).forEach(r => { if (r.classKey === key && days.has(r.date)){ rec++; pres += (r.present || []).length; marked += (r.present || []).length + (r.absent || []).length; } }); });
   return { kept: exp ? Math.min(100, Math.round(rec / exp * 100)) : 0, present: marked ? Math.round(pres / marked * 100) : null, days: rec, of: exp };
 }
@@ -4195,7 +4197,7 @@ function renderOverview(){
   try{ ovRenderLb(); }catch(e){ console.error(e); }
   { const bd = document.getElementById('ov-bday'); if (bd) bd.innerHTML = bdayOverviewHtml(); }
 
-  const classes = [...new Set(active.map(s => canonicalizeClassName(s.class) || s.class).filter(Boolean))].sort();
+  const classes = [...new Set(active.map(s => canonicalizeClassName(s.class) || s.class).filter(c => c && !noReportClass(c)))].sort();
   const att = DATA.attendance || [];
   if (!classes.length) document.getElementById('ov-attendance').innerHTML = '<div class="empty-state">No students yet.</div>';
   else {
@@ -8118,7 +8120,7 @@ function attendanceClassesForUser(){
     if (t) raw = effAllocs(t).filter(a => a.subject === '*').map(a => a.class);
   }
   const seen = new Set(), out = [];
-  raw.forEach(c => { const k = attClassKey(c); if (c && !seen.has(k)){ seen.add(k); out.push(c); } });
+  raw.forEach(c => { const k = attClassKey(c); if (c && !noReportClass(c) && !seen.has(k)){ seen.add(k); out.push(c); } });
   return out.sort((a,b) => String(a).localeCompare(String(b), undefined, {numeric:true}));
 }
 function attRoster(cls){
@@ -12887,7 +12889,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.02-a';
+const APP_VERSION = '2026.12.02-b';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
