@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.11.21-n';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.02-a';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -6518,9 +6518,12 @@ function getTeacherObj(){
 function scoreLockOn(){ return !(DATA.academic && DATA.academic.settings && DATA.academic.settings.scoreLock === false); }
 function lowerClass(c){ const d = deptOfClass(c); if (d === 'pre') return true; if (d !== 'pri') return false; const m = String(c || '').match(/(\d+)/); return !m || +m[1] <= 3; }
 /* does a class-teacher ('*') allocation open every subject of that class? Always when the lock is off; with the lock on, only for Pre-school to Basic 3 (they teach everything) */
-function wildOpensAll(a){ return !scoreLockOn() || lowerClass(a.class); }
+function wildOpensAll(a){ return !!a.help || !scoreLockOn() || lowerClass(a.class); }
+/* a staff member given "help with a class" works like that class's teacher: every subject, conduct/remarks and attendance of that class */
+function effAllocs(t){ return ((t && t.allocations) || []).concat(((t && t.helpClasses) || []).map(h => ({ level: h.level, class: h.class, subject: '*', help: true }))); }
+function accessWithHelp(rec, arr){ const st = new Set(arr); if (rec && (rec.helpClasses || []).length) ['teacherhome','teacherscores','attendance'].forEach(k => st.add(k)); return st; }
 function teacherMayScore(teacher, subject, level, cls){ return computeClassesForSubject(teacher, subject).some(c => c.level === level && c.class === cls); }
-function teacherMayConduct(teacher, level, cls){ return (teacher.allocations || []).some(a => a.subject === '*' && a.level === level && a.class === cls); }
+function teacherMayConduct(teacher, level, cls){ return effAllocs(teacher).some(a => a.subject === '*' && a.level === level && a.class === cls); }
 function setScoreLock(on){ DATA.academic.settings.scoreLock = !!on; saveData(); toast(on ? 'Score lock is ON.' : 'Score lock is OFF: class teachers can again enter every subject of their class.'); renderTeacherSetupPage(); }
 function scoreLockPanelHtml(){
   const on = scoreLockOn(), ts = (DATA.teachers || []).filter(t => !isProprietorRec(t)).sort((a, b) => a.name.localeCompare(b.name));
@@ -6542,7 +6545,7 @@ function scoreLockPanelHtml(){
 function computeTeacherSubjectTabs(teacher){
   const subjects = new Set();
   let hasWildcard = false;
-  (teacher.allocations||[]).forEach(a => {
+  effAllocs(teacher).forEach(a => {
     if (a.subject === '*'){
       hasWildcard = true;
       if (!wildOpensAll(a)) return;
@@ -6558,7 +6561,7 @@ function computeTeacherSubjectTabs(teacher){
 function computeClassesForSubject(teacher, subject){
   const result = [];
   const seen = new Set();
-  (teacher.allocations||[]).forEach(a => {
+  effAllocs(teacher).forEach(a => {
     if (noReportClass(a.class)) return;
     let matches = false;
     if (a.subject === subject) matches = !classExcludes(a.class, subject);
@@ -6619,7 +6622,7 @@ function renderTeacherScores(){
   let tabsHtml = subjects.map(s => `<button class="ac-tab${(!isConduct && s===teacherScoresState.subject)?' active':''}" onclick="selectTeacherSubject('${escapeHtml(s).replace(/'/g,"\\'")}')">${escapeHtml(s)}</button>`).join('');
   if (hasWildcard){
     tabsHtml += `<button class="ac-tab${isConduct?' active':''}" onclick="selectTeacherConduct()">Conduct &amp; remarks</button>`;
-    if (!scoreLockOn() || (teacher.allocations || []).some(a => a.subject === '*' && lowerClass(a.class))) tabsHtml += `<button class="ac-tab" style="border-style:dashed;" onclick="showAddNewSubjectForm()">+ New subject</button>`;
+    if (!scoreLockOn() || effAllocs(teacher).some(a => a.subject === '*' && (a.help || lowerClass(a.class)))) tabsHtml += `<button class="ac-tab" style="border-style:dashed;" onclick="showAddNewSubjectForm()">+ New subject</button>`;
   }
   document.getElementById('teacherscores-subject-tabs').innerHTML = tabsHtml;
   if (isConduct) renderConductPanel(teacher);
@@ -6633,7 +6636,7 @@ function selectTeacherConduct(){
   renderTeacherScores();
 }
 function renderConductPanel(teacher){
-  const ctClasses = (teacher.allocations || []).filter(a => a.subject === '*' && !noReportClass(a.class));
+  const ctClasses = effAllocs(teacher).filter(a => a.subject === '*' && !noReportClass(a.class));
   const tabsEl = document.getElementById('teacherscores-class-tabs'), box = document.getElementById('teacherscores-content');
   if (!ctClasses.length){ tabsEl.innerHTML = ''; box.innerHTML = '<div class="empty-state">' + ((teacher.allocations || []).some(x => x.subject === '*') ? 'Creche has no conduct, remarks or report cards here (done by hand). Attendance is under the Attendance page.' : 'You are not a class teacher yet.') + '</div>'; return; }
   if (!teacherScoresState.ctKey || !ctClasses.some(a => a.level + '|' + a.class === teacherScoresState.ctKey)) teacherScoresState.ctKey = ctClasses[0].level + '|' + ctClasses[0].class;
@@ -7348,7 +7351,7 @@ function saveTeacherScores(silent){
 }
 function showAddNewSubjectForm(){
   const teacher = getTeacherObj();
-  const wildcardClasses = (teacher.allocations||[]).filter(a=>a.subject==='*');
+  const wildcardClasses = effAllocs(teacher).filter(a=>a.subject==='*');
   const options = wildcardClasses.map(a => `<option value="${escapeHtml(a.level)}|${escapeHtml(a.class)}">${escapeHtml(a.class)} (${escapeHtml(a.level)})</option>`).join('');
   document.getElementById('teacherscores-class-tabs').innerHTML = '';
   document.getElementById('teacherscores-content').innerHTML = `
@@ -8112,7 +8115,7 @@ function attendanceClassesForUser(){
     raw = DATA.students.filter(s => !s.status || s.status === 'active').map(s => s.class);
   } else if (session.role === 'teacher'){
     const t = getTeacherObj();
-    if (t) raw = (t.allocations || []).filter(a => a.subject === '*').map(a => a.class);
+    if (t) raw = effAllocs(t).filter(a => a.subject === '*').map(a => a.class);
   }
   const seen = new Set(), out = [];
   raw.forEach(c => { const k = attClassKey(c); if (c && !seen.has(k)){ seen.add(k); out.push(c); } });
@@ -12884,7 +12887,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.11.21-n';
+const APP_VERSION = '2026.12.02-a';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
@@ -14175,7 +14178,7 @@ function accessCompute(){
   }
   const rec = getTeacherObj(); if (!rec) return null;
   const arr = accessOf(rec), isStaff = !!session.staffId;
-  return { assistant: arr.length > 0, access: (arr.length > 0 || isStaff) ? new Set(arr) : null };
+  return { assistant: arr.length > 0, access: (arr.length > 0 || isStaff) ? accessWithHelp(rec, arr) : null };
 }
 function accessRecompute(){ try{ const c = accessCompute(); session.access = c ? c.access : (session.role === 'cashier' ? new Set(CASHIER_NATIVE) : null); }catch(e){ session.access = null; } }
 function accessStart(o){
@@ -14193,7 +14196,7 @@ function accessStart(o){
     session.assistant = arr.length > 0;
     role = session.assistant ? 'admin' : 'teacher';
     if (session.assistant) sess.setItem('sfa_assist', '1');
-    session.access = (session.assistant || o.kind === 'staff') ? new Set(arr) : null;
+    session.access = (session.assistant || o.kind === 'staff') ? accessWithHelp(rec, arr) : null;
   }
   session.role = role; sess.setItem('sfa_role', role);
   document.getElementById('login-pass').value = '';
@@ -14221,7 +14224,7 @@ function accessNavApply(){
   gjNavRefresh();
 }
 /* ---------- the tick-box access editor ---------- */
-function accessSummary(rec){ const a = accessOf(rec); const t = a.length ? a.length + ' extra page' + (a.length === 1 ? '' : 's') + ' ticked' : 'own pages only'; return rec && rec.houseManage ? t + ' + manages Houses' : t; }
+function accessSummary(rec){ const a = accessOf(rec); const t = a.length ? a.length + ' extra page' + (a.length === 1 ? '' : 's') + ' ticked' : 'own pages only'; const hc = rec && (rec.helpClasses || []).length ? ' + helps ' + rec.helpClasses.map(h => classDisplayLabel(h.class)).join(', ') : ''; return (rec && rec.houseManage ? t + ' + manages Houses' : t) + hc; }
 function openAccessEditor(kind, id){
   if (session.role !== 'admin' || session.assistant) return;
   let rec = null, name = 'Cashier', cur;
@@ -14242,7 +14245,8 @@ function openAccessEditor(kind, id){
   if (!ov){ ov = document.createElement('div'); ov.id = 'acx-ov'; ov.onclick = e => { if (e.target === ov) ov.style.display = 'none'; }; document.body.appendChild(ov); }
   ov.dataset.kind = kind; ov.dataset.id = id || '';
   const hm = kind === 'teacher' ? '<div class="acx-g"><div class="acx-gh"><strong>Houses</strong></div><div class="acx-items"><label class="acx-i" style="grid-column:1/-1;"><input type="checkbox" id="acx-hm"' + (rec && rec.houseManage ? ' checked' : '') + '><span>Can manage Houses (add points, move people, set up)</span></label></div></div>' : '';
-  ov.innerHTML = '<div class="acx-box"><h3>Page access — ' + escapeHtml(name) + '</h3><p class="hint">' + note + (kind === 'cashier' ? '' : escapeHtml(name) + ' may open. ') + 'Changes apply at once, even if they are logged in. ⚠ marks pages with private or powerful settings.</p><div class="acx-presets">' + presets + '</div>' + hm + groups
+  const hc = (rec && kind !== 'cashier') ? '<div class="acx-g"><div class="acx-gh"><strong>Help with a class</strong></div><p class="hint" style="margin:2px 0 6px;">Tick the class(es) this person may do the <b>scores (every subject), conduct, remarks and attendance</b> for, in place of the class teacher.</p><div class="acx-items" style="display:block;">' + Object.keys(TEACHER_SETUP_CLASSES_BY_LEVEL).map(lv => '<div style="margin-bottom:4px;"><span style="font-size:11px;font-weight:700;">' + lv + ':</span> ' + TEACHER_SETUP_CLASSES_BY_LEVEL[lv].map(c => '<label style="display:inline-flex;align-items:center;gap:3px;margin-right:10px;font-size:12.5px;cursor:pointer;"><input type="checkbox" class="acx-hc" data-level="' + lv + '" data-class="' + escapeHtml(c) + '"' + ((rec.helpClasses || []).some(h => h.level === lv && h.class === c) ? ' checked' : '') + '> ' + escapeHtml(classDisplayLabel(c)) + '</label>').join('') + '</div>').join('') + '</div></div>' : '';
+  ov.innerHTML = '<div class="acx-box"><h3>Page access — ' + escapeHtml(name) + '</h3><p class="hint">' + note + (kind === 'cashier' ? '' : escapeHtml(name) + ' may open. ') + 'Changes apply at once, even if they are logged in. ⚠ marks pages with private or powerful settings.</p><div class="acx-presets">' + presets + '</div>' + hm + hc + groups
     + '<div class="acx-foot">' + (rec ? '<button type="button" class="btn btn-sm" onclick="acxResetPw()">Reset password</button>' : '<span></span>') + '<span><button type="button" class="btn" onclick="document.getElementById(\'acx-ov\').style.display=\'none\'">Cancel</button> <button type="button" class="btn btn-primary" onclick="accessSave()">Save access</button></span></div></div>';
   ov.style.display = 'flex';
 }
@@ -14265,6 +14269,7 @@ function accessSave(){
     const rec = kind === 'teacher' ? (DATA.teachers || []).find(x => x.id === id) : nonTeachingList().find(x => x.id === id); if (!rec) return;
     rec.access = arr; rec.assistant = arr.length > 0; rec.updatedAt = new Date().toISOString();
     if (kind === 'teacher'){ const hb = document.getElementById('acx-hm'); rec.houseManage = !!(hb && hb.checked); }
+    rec.helpClasses = [...ov.querySelectorAll('.acx-hc:checked')].map(c => ({ level: c.dataset.level, class: c.dataset.class }));
     if (kind === 'staff') markMetaDirty('staff');
     saveData(); toast(rec.name + ': access saved.');
   }
