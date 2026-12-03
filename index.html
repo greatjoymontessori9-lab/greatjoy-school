@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.02-b';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.03-a';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -1656,6 +1656,17 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
               <strong>Easy way: download a class sheet, fill it in, import it back</strong>
               <p class="hint" style="margin:4px 0 8px;">The sheet comes with the children's names already in it (and any marks already saved). Fill in the marks in Excel or Google Sheets, save it as <b>CSV</b>, and choose it below. This works without internet.</p>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><select id="ac-sheet-class"></select><button class="btn btn-solid btn-sm" onclick="acSheetDownload(document.getElementById('ac-sheet-class').value)">Download this class (CSV)</button><button class="btn btn-sm" onclick="acSheetDownload('__all')">Download every class</button></div>
+            </div>
+            <div class="panel" style="background:var(--paper-2);border:1px dashed var(--line);box-shadow:none;margin-top:10px;">
+              <strong>Recording sheet: print it, teachers write the marks, someone types them in</strong>
+              <p class="hint" style="margin:4px 0 8px;">Only the columns a teacher fills in (Class Work, Home Work, Class Test 1, Class Test 2, Exam) with the children's names. No totals, grades or positions. Pick the class, then one subject, all subjects, or the subjects of one teacher.</p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <select id="rs-class" onchange="acRecFill()"></select>
+                <select id="rs-teacher" onchange="acRecFill(true)"><option value="">Any teacher</option></select>
+                <select id="rs-subject"></select>
+                <button class="btn btn-solid btn-sm" onclick="acRecGo('csv')">Download CSV</button>
+                <button class="btn btn-sm" onclick="acRecGo('print')">Print sheet</button>
+              </div>
             </div>
             <div class="field">
               <label for="ac-file">Filled class sheet (.csv) or assessment spreadsheet (.xlsx)</label>
@@ -7288,6 +7299,7 @@ function renderTeacherScoreTable(){
       <div style="padding:18px 18px 0;">
       <h3>${escapeHtml(subject)} — ${escapeHtml(cls)}</h3>
       <p class="hint">Class Work (20) + Home Work (20) + Class Test 1 (30) + Class Test 2 (30) = Class Assessment (scaled to 50). Exam (100) is scaled to 50. Total = 100.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px;"><button type="button" class="btn btn-sm" onclick="acRecTeacher('print')">Print blank recording sheet</button><button type="button" class="btn btn-sm" onclick="acRecTeacher('csv')">Blank sheet (CSV)</button></div>
       </div>
       <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;"><table class="stk-table"><thead><tr><th class="stk-s">Student</th><th>Class Work<br>(20)</th><th>Home Work<br>(20)</th><th>Class Test 1<br>(30)</th><th>Class Test 2<br>(30)</th><th>Exam<br>(100)</th><th>Total<br>(100)</th></tr></thead><tbody>${rows}</tbody></table></div>
       <div style="padding:0 18px 16px;">
@@ -8710,6 +8722,58 @@ function acSheetFillSelect(){
   const keep = sel.value;
   sel.innerHTML = acSheetClasses().map(x => '<option value="' + escapeHtml(x.level + '|' + x.cls) + '">' + escapeHtml(x.cls) + '</option>').join('');
   if (keep) sel.value = keep;
+  try{ acRecFill(); }catch(e){}
+}
+/* ---- recording sheet: only the columns a teacher writes by hand ---- */
+const REC_COLS = ['Class Work (20)', 'Home Work (20)', 'Class Test 1 (30)', 'Class Test 2 (30)', 'Exam (100)'];
+function acRecSubjects(level, cls){ const ex = DATA.academic.classes[level + '|' + cls]; return ex && ex.subjects && ex.subjects.length ? ex.subjects.slice() : (AC_DEFAULT_SUBJECTS[level] || AC_DEFAULT_SUBJECTS.Primary).slice(); }
+function acRecNames(level, cls){
+  const ex = DATA.academic.classes[level + '|' + cls], out = [], seen = {};
+  if (ex) ex.students.forEach(s => { out.push(s.name); seen[String(s.name).trim().toUpperCase()] = 1; });
+  (DATA.students || []).filter(s => (s.status || 'active') === 'active' && classesEquivalent(s.class, cls) && !seen[String(s.name).trim().toUpperCase()]).sort((a, b) => String(a.name).localeCompare(String(b.name))).forEach(s => out.push(s.name));
+  return out;
+}
+function acRecFill(keepTeacher){
+  const cs = document.getElementById('rs-class'), ts = document.getElementById('rs-teacher'), ss = document.getElementById('rs-subject'); if (!cs || !ts || !ss) return;
+  if (!keepTeacher || !cs.options.length){
+    const keep = cs.value; cs.innerHTML = acSheetClasses().map(x => '<option value="' + escapeHtml(x.level + '|' + x.cls) + '">' + escapeHtml(x.cls) + '</option>').join(''); if (keep) cs.value = keep;
+  }
+  const tk = ts.value;
+  ts.innerHTML = '<option value="">Any teacher</option>' + (DATA.teachers || []).filter(t => !isProprietorRec(t)).sort((a, b) => String(a.name).localeCompare(String(b.name))).map(t => '<option value="' + escapeHtml(t.id) + '">' + escapeHtml(t.name) + '</option>').join('');
+  ts.value = tk;
+  const p = String(cs.value || '').split('|'), level = p[0], cls = p.slice(1).join('|');
+  let subs = acRecSubjects(level, cls);
+  const tObj = ts.value ? (DATA.teachers || []).find(t => t.id === ts.value) : null;
+  if (tObj) subs = subs.filter(x => teacherMayScore(tObj, x, level, cls));
+  ss.innerHTML = (tObj ? '<option value="*">All of ' + escapeHtml(String(tObj.name).split(' ')[0]) + '\'s subjects</option>' : '<option value="*">All subjects</option>') + subs.map(x => '<option value="' + escapeHtml(x) + '">' + escapeHtml(x) + '</option>').join('');
+}
+function acRecGo(mode){
+  const cs = document.getElementById('rs-class'), ts = document.getElementById('rs-teacher'), ss = document.getElementById('rs-subject');
+  const p = String(cs.value || '').split('|'), level = p[0], cls = p.slice(1).join('|'); if (!cls){ toast('Choose a class first.'); return; }
+  let subs = acRecSubjects(level, cls); const tObj = ts.value ? (DATA.teachers || []).find(t => t.id === ts.value) : null;
+  if (tObj) subs = subs.filter(x => teacherMayScore(tObj, x, level, cls));
+  if (ss.value && ss.value !== '*') subs = subs.filter(x => x === ss.value);
+  acRecSheet(level, cls, subs, mode, tObj ? tObj.name : '');
+}
+function acRecTeacher(mode){ const t = teacherScoresState; if (!t.class || !t.subject){ toast('Pick a subject and class first.'); return; } const me = getTeacherObj(); acRecSheet(t.level, t.class, [t.subject], mode, me ? me.name : ''); }
+function acRecSheet(level, cls, subs, mode, teacherName){
+  if (!subs.length){ toast('No subjects to put on the sheet.'); return; }
+  const names = acRecNames(level, cls), set = DATA.academic.settings || {}, term = ((set.term || '') + ' ' + (set.year || '')).trim();
+  const school = String((DATA.meta && DATA.meta.schoolName) || '').toUpperCase(), single = subs.length === 1;
+  if (mode === 'print'){
+    const win = window.open('', '_blank'); if (!win){ toast('Allow pop-ups to print.'); return; }
+    const pages = subs.map((sub, k) => '<div class="' + (k ? 'pb' : '') + '"><div class="sch">' + escapeHtml(school) + '</div><h1>SCORE RECORDING SHEET</h1><div class="meta"><span><b>Class:</b> ' + escapeHtml(cls) + '</span><span><b>Subject:</b> ' + escapeHtml(sub) + '</span><span><b>Term:</b> ' + escapeHtml(term) + '</span><span><b>Teacher:</b> ' + (teacherName ? escapeHtml(teacherName) : '____________________') + '</span></div>'
+      + '<table><thead><tr><th class="n">#</th><th class="nm">Name</th>' + REC_COLS.map(c => '<th>' + escapeHtml(c).replace(' (', '<br>(') + '</th>').join('') + '</tr></thead><tbody>'
+      + names.map((n, i) => '<tr><td class="n">' + (i + 1) + '</td><td class="nm">' + escapeHtml(n) + '</td>' + REC_COLS.map(() => '<td></td>').join('') + '</tr>').join('') + '</tbody></table><div class="ft">Marks recorded by: ____________________ &nbsp;&nbsp; Date: ____________ &nbsp;&nbsp; Typed in by: ____________________</div></div>').join('');
+    win.document.write('<html><head><title>Score recording sheet - ' + escapeHtml(cls) + '</title><style>@page{size:A4 portrait;margin:12mm}body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:0;padding:10px}.sch{text-align:center;font-weight:800;font-size:17px}h1{font-size:14px;text-align:center;margin:4px 0 8px}.meta{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin-bottom:8px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #444;font-size:12px;padding:0 6px;height:24px;text-align:center}th{background:#eee;height:auto;padding:5px 4px}td.nm,th.nm{text-align:left;width:34%}td.n,th.n{width:28px}.ft{margin-top:12px;font-size:12px}.pb{page-break-before:always}</style></head><body>' + pages + '</body></html>');
+    win.document.close(); win.focus(); setTimeout(() => win.print(), 350); return;
+  }
+  const rows = [[school], ['Class', cls, 'Term', term, 'Subject', single ? subs[0] : 'All subjects' + (teacherName ? ' of ' + teacherName : '')]];
+  if (single){ rows.push(['No.', 'Name'].concat(REC_COLS)); }
+  else { const h1 = ['', ''], h2 = ['No.', 'Name']; subs.forEach(x => { REC_COLS.forEach((c, i) => { h1.push(i === 0 ? x : ''); h2.push(c); }); }); rows.push(h1, h2); }
+  names.forEach((n, i) => { const r = [i + 1, n]; subs.forEach(() => REC_COLS.forEach(() => r.push(''))); rows.push(r); });
+  downloadBlob(new Blob([acCsvText(rows)], { type: 'text/csv;charset=utf-8' }), 'score-sheet-' + cls.replace(/[^a-z0-9]+/gi, '-') + '-' + (single ? subs[0].replace(/[^a-z0-9]+/gi, '-') : 'all-subjects') + '.csv');
+  toast('Recording sheet downloaded.');
 }
 function acSheetBuild(level, cls){
   const ex = DATA.academic.classes[level + '|' + cls], subs = ex && ex.subjects && ex.subjects.length ? ex.subjects : AC_DEFAULT_SUBJECTS[level] || AC_DEFAULT_SUBJECTS.Primary;
@@ -12889,7 +12953,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.02-b';
+const APP_VERSION = '2026.12.03-a';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
