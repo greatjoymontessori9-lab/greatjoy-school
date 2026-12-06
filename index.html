@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.03-a';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.06-b';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -1198,8 +1198,9 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
       <div class="view" id="view-students">
         <div class="view-header">
           <div><h1 class="view-title">Students</h1><p class="view-sub">Every student and their current balance.</p></div>
-          <div class="admin-only">
-            <button class="btn btn-solid" onclick="openStudentModal()">+ Add student</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-gold" id="pb-open-btn" onclick="pbOpen()">Previous term balances</button>
+            <span class="admin-only"><button class="btn btn-solid" onclick="openStudentModal()">+ Add student</button></span>
           </div>
         </div>
         <div id="dup-review"></div>
@@ -1216,6 +1217,7 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
             <select id="student-filter" onchange="renderStudents()">
               <option value="all">All balances</option>
               <option value="owing">Still owing</option>
+              <option value="oldowing">Owing from previous term(s)</option>
               <option value="paid">Paid in full</option>
               <option value="over">Overpaid</option>
             </select>
@@ -1728,6 +1730,7 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
             <h3>Next term fees</h3>
             <p class="hint" style="margin-top:0;">The report card has no bill table any more. A single line appears above the signatures only when you enter a <strong>fee increase</strong> below, or when a child has <strong>arrears</strong>.</p>
             <div class="grid-2">
+              <div class="field" style="grid-column:1/-1;"><label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="ac-set-feenote"> Show on each report card what the child still owes (taken from the Students page) and next term's fees</label></div>
               <div class="field"><label>Fee increase next term (GH₵, leave 0 if none)</label><input type="number" id="ac-set-feeinc"></div>
               <div class="field"><label>Arrears</label><input type="number" id="ac-set-arrears"></div>
               <div class="field"><label>Tuition</label><input type="number" id="ac-set-tuition"></div>
@@ -5605,6 +5608,7 @@ function renderStudents(){
       return p.m === +bdF.slice(1); });
   }
   if (filter === 'owing') list = list.filter(x => x.st.feeKnown && x.st.balance > 0);
+  if (filter === 'oldowing') list = list.filter(x => x.st.carry > 0 && (!x.st.feeKnown || x.st.balance > 0));
   if (filter === 'paid') list = list.filter(x => x.st.feeKnown && x.st.balance === 0);
   if (filter === 'over') list = list.filter(x => x.st.feeKnown && x.st.balance < 0);
 
@@ -5635,7 +5639,7 @@ function renderStudents(){
       <td>${escapeHtml(s.name)}<div style="font-size:10.5px;color:var(--muted,#777);letter-spacing:.02em;">${escapeHtml(s.idCardNo || '')}</div>${stuMiniInfo(s)}</td>
       <td>${escapeHtml(s.class)}</td>
       <td class="num-cell">${st.feeKnown ? fmtMoney(st.fee) : '—'}${feePlanCell(s, st)}</td>
-      <td class="num-cell">${st.carry ? fmtMoney(st.carry) : '—'}</td>
+      <td class="num-cell">${carryCell(s, st)}</td>
       <td class="num-cell">${fmtMoney(st.paid)}</td>
       <td class="num-cell">${st.feeKnown ? fmtMoney(st.balance) : '—'}</td>
       <td><span class="status-badge ${st.statusClass}">${st.status}</span></td>
@@ -5657,6 +5661,91 @@ function renderStudents(){
       <th>Name</th><th>Class</th><th>Fee</th><th>Carried Fwd</th><th>Paid</th><th>Balance</th><th>Status</th><th></th><th class="admin-only"></th>
     </tr></thead><tbody>${rows}</tbody></table>`;
   document.querySelectorAll('#students-table-wrap .admin-only').forEach(el => el.style.display = isAdmin ? '' : 'none');
+  const pbb = document.getElementById('pb-open-btn'); if (pbb) pbb.style.display = (session && (session.role === 'admin' || session.role === 'cashier')) ? '' : 'none';
+}
+/* ---------- amounts still owed from previous term(s) ---------- */
+function pbCan(){ return !!session && (session.role === 'admin' || session.role === 'cashier'); }
+function carryCell(s, st){
+  if (!pbCan()) return st.carry ? fmtMoney(st.carry) : '—';
+  return '<input type="number" min="0" step="0.01" title="Owed from previous term(s)" placeholder="0" value="' + (st.carry ? st.carry : '') + '" style="width:84px;padding:4px;border:1px solid var(--line);' + (st.carry ? 'font-weight:700;color:#b91c1c;' : '') + '" onchange="setCarry(\'' + s.id + '\', this.value)">';
+}
+function setCarry(id, v){
+  if (!pbCan()) return; const s = DATA.students.find(x => x.id === id); if (!s) return;
+  const n = Math.max(0, Math.round((parseFloat(String(v).replace(/,/g, '')) || 0) * 100) / 100);
+  s.carryForward = n; s.updatedAt = new Date().toISOString(); saveData(); renderStudents();
+  toast(s.name + ': previous term balance ' + (n ? fmtMoney(n) : 'cleared') + '.');
+}
+const PB = { cls: '', q: '', only: false, pend: {} };
+function pbNorm(x){ return String(x || '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+function pbList(){
+  return (DATA.students || []).filter(s => (s.status || 'active') === 'active').filter(s => !PB.cls || classesEquivalent(s.class, PB.cls)).filter(s => !PB.q || pbNorm(s.name).indexOf(pbNorm(PB.q)) >= 0)
+    .filter(s => !PB.only || ((PB.pend[s.id] !== undefined ? PB.pend[s.id] : (s.carryForward || 0)) > 0)).sort((a, b) => String(a.class).localeCompare(String(b.class)) || String(a.name).localeCompare(String(b.name)));
+}
+function pbOpen(){
+  if (!pbCan()) return;
+  PB.cls = ''; PB.q = ''; PB.only = false; PB.pend = {};
+  let ov = document.getElementById('pb-ov'); if (ov) ov.remove();
+  ov = document.createElement('div'); ov.id = 'pb-ov';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:14px;';
+  document.body.appendChild(ov); pbRender();
+}
+function pbClose(){ const ov = document.getElementById('pb-ov'); if (ov) ov.remove(); }
+function pbRender(){
+  const ov = document.getElementById('pb-ov'); if (!ov) return;
+  const classes = [...new Set((DATA.students || []).filter(s => (s.status || 'active') === 'active').map(s => canonicalizeClassName(s.class) || s.class).filter(Boolean))].sort();
+  const list = pbList(), eff = s => PB.pend[s.id] !== undefined ? PB.pend[s.id] : (s.carryForward || 0);
+  const all = (DATA.students || []).filter(s => (s.status || 'active') === 'active'), total = all.reduce((t, s) => t + (+eff(s) || 0), 0), owe = all.filter(s => eff(s) > 0).length, nPend = Object.keys(PB.pend).length;
+  ov.innerHTML = '<div style="background:var(--paper,#fff);border-radius:16px;max-width:760px;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.35);">'
+    + '<div style="padding:16px 18px 8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;"><h3 style="margin:0;">Owed from previous term(s)</h3><button class="btn btn-sm" onclick="pbClose()">Close</button></div>'
+    + '<p class="hint" style="margin:4px 0 8px;">Type what each child still owes from before this term. It is added to this term\'s fee, so the balance, "Still owing", Overview totals and parent reminders all include it. Payments made reduce it automatically.</p>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><select onchange="PB.cls=this.value;pbRender()"><option value="">All classes</option>' + classes.map(c => '<option value="' + escapeHtml(c) + '"' + (PB.cls === c ? ' selected' : '') + '>' + escapeHtml(c) + '</option>').join('') + '</select>'
+    + '<input type="text" id="pb-q" placeholder="Search name" value="' + escapeHtml(PB.q) + '" oninput="PB.q=this.value;pbRender(true)" style="min-width:150px;">'
+    + '<label style="font-size:12.5px;display:inline-flex;gap:4px;align-items:center;"><input type="checkbox" ' + (PB.only ? 'checked ' : '') + 'onchange="PB.only=this.checked;pbRender()"> Only those who owe</label></div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button class="btn btn-sm" onclick="pbTemplate()">Download list (CSV)</button><label class="btn btn-sm" style="cursor:pointer;">Import filled CSV<input type="file" accept=".csv,text/csv" style="display:none;" onchange="pbImport(this)"></label></div>'
+    + '<div id="pb-msg"></div></div>'
+    + '<div style="overflow:auto;padding:0 18px;flex:1;"><table class="stk-table"><thead><tr><th>#</th><th>Name</th><th>Class</th><th>Owes from before</th></tr></thead><tbody>'
+    + (list.length ? list.map((s, i) => '<tr><td>' + (i + 1) + '</td><td>' + escapeHtml(s.name) + '</td><td>' + escapeHtml(s.class) + '</td><td><input type="number" min="0" step="0.01" placeholder="0" value="' + (eff(s) || '') + '" style="width:100px;padding:5px;border:1px solid ' + (PB.pend[s.id] !== undefined ? 'var(--gold,#c8941a)' : 'var(--line)') + ';" oninput="pbSet(\'' + s.id + '\', this.value)"></td></tr>').join('') : '<tr><td colspan="4" class="hint">No children match.</td></tr>')
+    + '</tbody></table></div>'
+    + '<div style="padding:12px 18px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;"><span class="hint" style="margin:0;" id="pb-sum"><b>' + owe + '</b> children owe a total of <b>' + fmtMoney(total) + '</b>' + (nPend ? ' &nbsp;·&nbsp; ' + nPend + ' unsaved change' + (nPend === 1 ? '' : 's') : '') + '</span><button class="btn btn-solid" onclick="pbSave()"' + (nPend ? '' : ' disabled style="opacity:.55;"') + '>Save changes</button></div></div>';
+  if (arguments[0] === true){ const q = document.getElementById('pb-q'); if (q){ q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+}
+function pbSet(id, v){
+  const s = DATA.students.find(x => x.id === id); if (!s) return;
+  const n = Math.max(0, Math.round((parseFloat(String(v).replace(/,/g, '')) || 0) * 100) / 100);
+  if (n === (s.carryForward || 0)) delete PB.pend[id]; else PB.pend[id] = n;
+  const all = (DATA.students || []).filter(x => (x.status || 'active') === 'active'), eff = x => PB.pend[x.id] !== undefined ? PB.pend[x.id] : (x.carryForward || 0), sum = document.getElementById('pb-sum'), nP = Object.keys(PB.pend).length;
+  if (sum) sum.innerHTML = '<b>' + all.filter(x => eff(x) > 0).length + '</b> children owe a total of <b>' + fmtMoney(all.reduce((t, x) => t + (+eff(x) || 0), 0)) + '</b>' + (nP ? ' &nbsp;·&nbsp; ' + nP + ' unsaved change' + (nP === 1 ? '' : 's') : '');
+  const btn = document.querySelector('#pb-ov .btn-solid'); if (btn){ btn.disabled = !nP; btn.style.opacity = nP ? '' : '.55'; }
+}
+function pbSave(){
+  const ids = Object.keys(PB.pend); if (!ids.length) return; const now = new Date().toISOString(); let n = 0;
+  ids.forEach(id => { const s = DATA.students.find(x => x.id === id); if (!s) return; s.carryForward = PB.pend[id]; s.updatedAt = now; n++; });
+  PB.pend = {}; saveData(); pbRender(); try{ renderStudents(); }catch(e){} toast(n + ' balance' + (n === 1 ? '' : 's') + ' saved.');
+}
+function pbTemplate(){
+  const rows = [['Name', 'Class', 'Owes from previous term (GHS)']];
+  pbList().forEach(s => rows.push([s.name, s.class, (PB.pend[s.id] !== undefined ? PB.pend[s.id] : (s.carryForward || 0)) || '']));
+  downloadBlob(new Blob([acCsvText(rows)], { type: 'text/csv;charset=utf-8' }), 'previous-term-balances' + (PB.cls ? '-' + PB.cls.replace(/[^a-z0-9]+/gi, '-') : '') + '.csv');
+}
+function pbImport(inp){
+  const f = inp.files && inp.files[0]; if (!f) return; const rd = new FileReader();
+  rd.onload = () => {
+    const rows = acCsvRows(rd.result), msg = document.getElementById('pb-msg'); inp.value = '';
+    const head = (rows[0] || []).map(h => String(h || '').trim().toUpperCase());
+    const nc = Math.max(0, head.findIndex(h => /NAME|STUDENT/.test(h))), cc = head.findIndex(h => /^CLASS/.test(h)), ac = head.findIndex(h => /OWE|AMOUNT|ARREARS|BALANCE|PREVIOUS/.test(h));
+    if (ac < 0){ msg.innerHTML = '<div class="gate-error" style="margin:8px 0;">I could not find the amount column. Use the "Download list (CSV)" file and fill in the last column.</div>'; return; }
+    const act = (DATA.students || []).filter(s => (s.status || 'active') === 'active'); let ok = 0; const bad = [];
+    rows.slice(1).forEach(r => {
+      const nm = pbNorm(r[nc]); if (!nm) return; const raw = String(r[ac] === undefined ? '' : r[ac]).replace(/[^0-9.\-]/g, ''); if (raw === '') return;
+      const amt = Math.max(0, Math.round(parseFloat(raw) * 100) / 100); if (isNaN(amt)) return;
+      let m = act.filter(s => pbNorm(s.name) === nm && (cc < 0 || !String(r[cc] || '').trim() || classesEquivalent(s.class, String(r[cc]).trim())));
+      if (m.length !== 1){ bad.push(String(r[nc]).trim() + (m.length > 1 ? ' (more than one match)' : ' (not found)')); return; }
+      const st = m[0]; if (amt === (st.carryForward || 0)) delete PB.pend[st.id]; else PB.pend[st.id] = amt; ok++;
+    });
+    pbRender(); const m2 = document.getElementById('pb-msg');
+    if (m2) m2.innerHTML = '<div class="hint" style="margin:8px 0;"><b>' + ok + '</b> amounts read from the file. Check them, then press Save changes.' + (bad.length ? '<br><span style="color:#b91c1c;">Not matched: ' + bad.slice(0, 12).map(escapeHtml).join('; ') + (bad.length > 12 ? '…' : '') + '</span>' : '') + '</div>';
+  };
+  rd.readAsText(f);
 }
 function stuMiniInfo(s){
   const p = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s.dob || '')), M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -8493,6 +8582,7 @@ function loadAcSettingsForm(){
   document.getElementById('ac-set-holidays').value = Array.isArray(s.holidays) ? s.holidays.join(', ') : (s.holidays || '');
   updateAttendancePreview();
   document.getElementById('ac-set-feeinc').value = s.feeIncrease || 0;
+  document.getElementById('ac-set-feenote').checked = s.showFeeNote !== false;
   document.getElementById('ac-set-arrears').value = s.arrears || 0;
   document.getElementById('ac-set-tuition').value = s.tuition || 0;
   document.getElementById('ac-set-feeding').value = s.feeding || 0;
@@ -8511,6 +8601,7 @@ function saveAcSettings(){
     termStart: document.getElementById('ac-set-termstart').value,
     holidays: document.getElementById('ac-set-holidays').value.split(/[\s,;]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)),
     feeIncrease: parseFloat(document.getElementById('ac-set-feeinc').value)||0,
+    showFeeNote: document.getElementById('ac-set-feenote').checked,
     arrears: parseFloat(document.getElementById('ac-set-arrears').value)||0,
     tuition: parseFloat(document.getElementById('ac-set-tuition').value)||0,
     feeding: parseFloat(document.getElementById('ac-set-feeding').value)||0,
@@ -10546,15 +10637,31 @@ function buildStyledReportCard(key, studentId, opts){
       <div class="rc2-info-row"><span class="rc2-label">CLASS TEACHER'S REMARK:</span><span class="rc2-value rc2-fill rc2-italic">${escapeHtml(s.teacherRemark || j3Rem.teacher || autoFor(c, s).teacher || '')}</span></div>
       <div class="rc2-info-row"><span class="rc2-label">HEAD TEACHER'S REMARK:</span><span class="rc2-value rc2-fill rc2-italic">${escapeHtml(s.headRemark || j3Rem.head || autoFor(c, s).head || '')}</span></div>
     </div>
-    ${feeNoticeHtml(set, studentArrears)}
+    ${feeNoticeHtml(set, studentArrears, s)}
     <div class="rc2-sign">
       ${signatureBoxHtml('CLASS TEACHER', classTeacherFor(c.level, c.class))}
       ${signatureBoxHtml('HEAD TEACHER', headTeacher())}
     </div>
   </div>`;
 }
-function feeNoticeHtml(set, arrears){
-  const inc = +set.feeIncrease || 0, arr = +arrears || 0, parts = [];
+function feeNoticeHtml(set, arrears, rec){
+  const inc = +set.feeIncrease || 0, parts = [];
+  let arr = +arrears || 0;
+  const stu = rec && rec.studentId ? (DATA.students || []).find(x => x.id === rec.studentId) : null;
+  if (set.showFeeNote !== false && stu){
+    const st = studentStats(stu);
+    if (st.feeKnown) arr = Math.max(0, Math.round(st.balance * 100) / 100);   // what the child really still owes, from the Students page
+    const mult = FEE_PLANS[feePlanOf(stu)].mult;
+    const nxt = (rec.promotedTo && feeForClass(rec.promotedTo) !== null) ? feeForClass(rec.promotedTo) : feeForClass(stu.class);
+    const base = (+set.tuition > 0) ? +set.tuition : (nxt === null ? 0 : nxt + inc * 1);
+    const nextFee = Math.round(base * mult * 100) / 100;
+    if (mult > 0 && nextFee > 0){
+      if (inc > 0 && !(+set.tuition > 0)) parts.push('SCHOOL FEES INCREASE BY <b>GH₵' + fmtMoney(inc) + '</b> NEXT TERM.');
+      parts.push('NEXT TERM FEES: <b>GH₵' + fmtMoney(nextFee) + '</b>.');
+      if (arr > 0) parts.push('ARREARS TO CLEAR: <b>GH₵' + fmtMoney(arr) + '</b>. TOTAL TO PAY ON RE-OPENING: <b>GH₵' + fmtMoney(arr + nextFee) + '</b>.');
+      return '<div class="rc2-fee-note">' + parts.join(' ') + '</div>';
+    }
+  }
   if (inc > 0) parts.push('SCHOOL FEES INCREASE BY <b>GH₵' + fmtMoney(inc) + '</b> NEXT TERM' + (set.tuition ? ' (NEW TUITION: <b>GH₵' + fmtMoney(set.tuition) + '</b>)' : '') + '.');
   if (arr > 0) parts.push('ARREARS TO CLEAR: <b>GH₵' + fmtMoney(arr) + '</b>.');
   return parts.length ? '<div class="rc2-fee-note">' + parts.join(' ') + '</div>' : '';
@@ -12953,7 +13060,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.03-a';
+const APP_VERSION = '2026.12.06-b';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
