@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.06-b';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.06-c';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -13060,7 +13060,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.06-b';
+const APP_VERSION = '2026.12.06-c';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
@@ -13338,9 +13338,44 @@ function renderTermHistory(){
     const totalOutstanding = t.studentBalances.reduce((s,b)=> s + (b.balance>0?b.balance:0), 0);
     return `<tr><td>${escapeHtml(t.label)}</td><td>${fmtDate(t.closedDate)}</td>
       <td class="num-cell">${fmtMoney(totalCollected)}</td><td class="num-cell">${fmtMoney(totalOutstanding)}</td>
-      <td><button class="btn btn-sm" onclick="viewTermDetail('${t.id}')">View</button></td></tr>`;
+      <td style="white-space:nowrap;"><button class="btn btn-sm" onclick="viewTermDetail('${t.id}')">View</button> ${session && session.role === 'admin' ? `<button class="btn btn-sm btn-danger" onclick="deleteTermAsk('${t.id}')">Delete</button>` : ''}</td></tr>`;
   }).join('');
   wrap.innerHTML = `<table><thead><tr><th>Term</th><th>Closed</th><th>Collected</th><th>Left Owing</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+function deleteTermAsk(termId){
+  if (!session || session.role !== 'admin'){ toast('Only the admin can delete a saved term.'); return; }
+  const t = (DATA.terms || []).find(x => x.id === termId); if (!t) return;
+  const latest = DATA.terms[DATA.terms.length - 1].id === t.id, nPay = (t.payments || []).length;
+  let ov = document.getElementById('dt-ov'); if (ov) ov.remove();
+  ov = document.createElement('div'); ov.id = 'dt-ov'; ov.style.cssText = 'position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:14px;';
+  ov.innerHTML = '<div style="background:var(--paper,#fff);border-radius:16px;max-width:460px;width:100%;padding:18px 20px;box-shadow:0 20px 60px rgba(0,0,0,.35);">'
+    + '<h3 style="margin:0 0 6px;">Delete saved term?</h3><p style="margin:0 0 10px;"><b>' + escapeHtml(t.label) + '</b> (closed ' + fmtDate(t.closedDate) + ', ' + nPay + ' payment' + (nPay === 1 ? '' : 's') + ' saved in it)</p>'
+    + '<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0;cursor:pointer;"><input type="radio" name="dt-mode" value="only" checked style="margin-top:3px;"><span><b>Delete the saved term only.</b><br><span class="hint" style="margin:0;">Its history disappears. Current payments and every child\'s balance stay exactly as they are now.</span></span></label>'
+    + '<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0;' + (latest ? 'cursor:pointer;' : 'opacity:.5;') + '"><input type="radio" name="dt-mode" value="undo" ' + (latest ? '' : 'disabled ') + 'style="margin-top:3px;"><span><b>Delete it and undo the closing.</b><br><span class="hint" style="margin:0;">Puts its ' + nPay + ' payment' + (nPay === 1 ? '' : 's') + ' back in the live payment log and sets each child\'s carried-forward amount back to what it was before the term was closed.' + (latest ? '' : ' (Only possible for the most recent term.)') + '</span></span></label>'
+    + '<p class="hint" style="margin:10px 0;color:#b91c1c;">This cannot be undone. Download a backup first if unsure (Settings → Backup &amp; Restore).</p>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end;"><button class="btn" onclick="document.getElementById(\'dt-ov\').remove()">Cancel</button><button class="btn btn-danger" onclick="deleteTermDo(\'' + t.id + '\')">Delete</button></div></div>';
+  document.body.appendChild(ov);
+}
+function deleteTermDo(termId){
+  if (!session || session.role !== 'admin') return;
+  const t = (DATA.terms || []).find(x => x.id === termId); if (!t) return;
+  const mode = (document.querySelector('input[name="dt-mode"]:checked') || {}).value || 'only';
+  let restored = 0;
+  if (mode === 'undo' && DATA.terms[DATA.terms.length - 1].id === t.id){
+    const have = new Set((DATA.payments || []).map(p => p.id));
+    (t.payments || []).forEach(p => { if (!have.has(p.id)){ DATA.payments.push(JSON.parse(JSON.stringify(p))); restored++; } });
+    const ids = new Set((t.payments || []).map(p => p.id));
+    DATA.sync.tombstones = (DATA.sync.tombstones || []).filter(x => !(x.collection === 'Payments' && ids.has(x.id)));
+    const now = new Date().toISOString();
+    (t.studentBalances || []).forEach(b => { const st = (DATA.students || []).find(x => x.id === b.studentId); if (st){ st.carryForward = b.carryForwardIn || 0; st.updatedAt = now; } });
+  }
+  termsToParts().filter(p => p.termId === t.id).forEach(p => queueTombstone('TermParts', p.id));
+  DATA.terms = DATA.terms.filter(x => x.id !== t.id);
+  saveData();
+  const ov = document.getElementById('dt-ov'); if (ov) ov.remove();
+  renderTermHistory(); const d = document.getElementById('term-history-detail'); if (d) d.innerHTML = '';
+  try{ renderStudents(); }catch(e){}
+  toast(t.label + ' deleted' + (restored ? '; ' + restored + ' payment' + (restored === 1 ? '' : 's') + ' put back.' : '.'));
 }
 function viewTermDetail(termId){
   const t = DATA.terms.find(x=>x.id===termId);
