@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.06-c';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.07-a';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -1067,6 +1067,7 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
       <button class="nav-item" data-view="payments" onclick="showView('payments')">Payments</button>
       <button class="nav-item" data-view="admissionfees" onclick="showView('admissionfees')">Admission Fee</button>
       <button class="nav-item" data-view="feedingfees" onclick="showView('feedingfees')">Feeding Fee</button>
+      <button class="nav-item" data-view="otherpay" onclick="showView('otherpay')">Uniform &amp; Other</button>
       <button class="nav-item" id="nav-messages" data-view="messages" onclick="msgGo('inbox')">Messaging</button>
       <button class="nav-item" id="nav-sms" data-view="messages-p" onclick="msgGo('parents')">SMS &amp; WhatsApp</button>
       <button class="nav-item" id="nav-attendance" data-view="attendance" onclick="showView('attendance')">Attendance</button>
@@ -1303,6 +1304,38 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
             <input type="text" class="search-input" id="pay-log-search" placeholder="Search payments by name..." oninput="renderPaymentsLog()">
           </div>
           <div id="payments-log-wrap"></div>
+        </div>
+      </div>
+
+      <div class="view" id="view-otherpay">
+        <div class="view-header"><div><h1 class="view-title">Uniform &amp; Other Payments</h1><p class="view-sub">Uniform, classes fee and anything else the cashier collects. A receipt prints after each one.</p></div></div>
+        <div class="panel">
+          <div class="grid-2">
+            <div class="field"><label for="op-kind">Payment for</label><select id="op-kind" onchange="opKindChanged()"><option value="uniform">Uniform</option><option value="classes">Classes fee</option><option value="other">Other payment</option></select></div>
+            <div class="field"><label for="op-date">Date</label><input type="date" id="op-date"></div>
+            <div class="field"><label for="op-class">Class</label><select id="op-class" onchange="opPickClass()"><option value="">Select a class...</option></select></div>
+            <div class="field"><label for="op-student">Student</label><select id="op-student" disabled><option value="">Select a class first...</option></select></div>
+          </div>
+          <div class="field"><label>Items (name, quantity, price each)</label><div id="op-rows"></div><button class="btn btn-sm" onclick="opAdd()">+ Add another item</button></div>
+          <div class="grid-2">
+            <div class="field"><label>Total</label><div style="font-size:18px;font-weight:800;">GH₵<span id="op-total">0.00</span></div></div>
+            <div class="field"><label for="op-paid">Amount paid</label><input type="number" id="op-paid" min="0" step="0.01" oninput="OP.paidEdited=true"></div>
+            <div class="field"><label for="op-note">Note (optional)</label><input type="text" id="op-note" placeholder="e.g. size 10"></div>
+            <div class="field"><label for="op-receipt">Receipt no. (optional)</label><input type="text" id="op-receipt" placeholder="auto-generated if left blank"></div>
+          </div>
+          <button class="btn btn-solid" onclick="opSave()">Record and print receipt</button>
+          <p class="hint" id="op-feedback"></p>
+        </div>
+        <div class="panel" id="op-catalog-panel">
+          <h3>Price list (admin)</h3>
+          <p class="hint" style="margin-top:0;">Save the usual items once, e.g. "Wednesday wear - Lacoste" or "Thursday wear - Fabric", so the cashier only picks them.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><select id="opc-kind"><option value="uniform">Uniform</option><option value="classes">Classes fee</option><option value="other">Other</option></select><input type="text" id="opc-name" placeholder="Item name" style="flex:1;min-width:150px;"><input type="number" id="opc-price" placeholder="Price" min="0" step="0.01" style="width:100px;"><button class="btn btn-solid btn-sm" onclick="opCatAdd()">Save item</button></div>
+          <div id="op-catalog"></div>
+        </div>
+        <div class="panel">
+          <h3>Recent payments</h3>
+          <div class="toolbar"><input type="text" class="search-input" id="op-search" placeholder="Search by name..." oninput="opLogRender()"></div>
+          <div id="op-log"></div>
         </div>
       </div>
 
@@ -2336,7 +2369,7 @@ function saveData(){
 /* ---------- Online Sync (Google Apps Script) ---------- */
 let syncInProgress = false;
 let syncTimerHandle = null;
-const SYNC_RECORD_SHEETS = ['Students','Payments','AdmissionPayments','FeedingBilling','FeedingPayments','Teachers','Attendance','TermParts','Messages'];
+const SYNC_RECORD_SHEETS = ['Students','Payments','AdmissionPayments','FeedingBilling','FeedingPayments','OtherPayments','Teachers','Attendance','TermParts','Messages'];
 
 function markMetaDirty(key){
   DATA.sync.metaUpdatedAt[key] = new Date().toISOString();
@@ -2385,6 +2418,7 @@ function buildSyncMetaPayload(){
     houses: DATA.houses || null,
     examDuty: DATA.examDuty || null,
     positionList: DATA.positionList || null,
+    otherCatalog: DATA.otherCatalog || [],
     adminProfile: DATA.adminProfile || null,
     uiTheme: DATA.uiTheme || 'classic',
     loginFlyers: Array.isArray(DATA.loginFlyers) ? DATA.loginFlyers.filter(g => String(g.img || '').indexOf('data:') !== 0) : null,   // only pictures already on Drive travel
@@ -2425,6 +2459,7 @@ function applySyncMetaFromServer(serverMeta){
   if (newer('timetableResult') && serverMeta.timetableResult.value && serverMeta.timetableResult.value.grid){ DATA.timetableResult = serverMeta.timetableResult.value; local.timetableResult = serverMeta.timetableResult.updatedAt; }
   if (newer('departments') && serverMeta.departments.value && typeof serverMeta.departments.value === 'object'){ DATA.departments = serverMeta.departments.value; local.departments = serverMeta.departments.updatedAt; }
   if (newer('adminProfile') && serverMeta.adminProfile.value && typeof serverMeta.adminProfile.value === 'object'){ DATA.adminProfile = serverMeta.adminProfile.value; local.adminProfile = serverMeta.adminProfile.updatedAt; }
+  if (newer('otherCatalog') && Array.isArray(serverMeta.otherCatalog.value)){ DATA.otherCatalog = serverMeta.otherCatalog.value; local.otherCatalog = serverMeta.otherCatalog.updatedAt; }
   if (newer('positionList') && Array.isArray(serverMeta.positionList.value)){ DATA.positionList = serverMeta.positionList.value; local.positionList = serverMeta.positionList.updatedAt; }
   if (newer('houses') && serverMeta.houses.value && typeof serverMeta.houses.value === 'object'){ houseMergeIn(serverMeta.houses.value); local.houses = serverMeta.houses.updatedAt; }
   if (newer('examDuty') && serverMeta.examDuty.value && typeof serverMeta.examDuty.value === 'object'){ DATA.examDuty = serverMeta.examDuty.value; local.examDuty = serverMeta.examDuty.updatedAt; }
@@ -2793,7 +2828,7 @@ function reconcileReceiptCounter(){
   let mx = 0;
   const scan = arr => (arr || []).forEach(p => { if (p && /^\d+$/.test(String(p.receiptNo || ''))) mx = Math.max(mx, parseInt(p.receiptNo, 10)); });
   scan(DATA.payments);
-  if (DATA.registries){ scan(DATA.registries.admission && DATA.registries.admission.payments); scan(DATA.registries.feeding && DATA.registries.feeding.payments); }
+  if (DATA.registries){ scan(DATA.registries.admission && DATA.registries.admission.payments); scan(DATA.registries.feeding && DATA.registries.feeding.payments); scan(DATA.registries.other && DATA.registries.other.payments); }
   (DATA.terms || []).forEach(t => scan(t.payments));
   if ((DATA.nextReceiptNo || 1) <= mx){ DATA.nextReceiptNo = mx + 1; return true; }
   return false;
@@ -2836,6 +2871,7 @@ async function performSync(silent, force){
       AdmissionPayments: DATA.registries.admission.payments,
       FeedingBilling: DATA.registries.feeding.billingEntries,
       FeedingPayments: DATA.registries.feeding.payments,
+      OtherPayments: otherReg().payments,
       Teachers: DATA.teachers,
       Attendance: DATA.attendance,
       Messages: DATA.messages,
@@ -2877,6 +2913,7 @@ async function performSync(silent, force){
     DATA.registries.admission.payments = mergedByCollection.AdmissionPayments;
     DATA.registries.feeding.billingEntries = mergedByCollection.FeedingBilling;
     DATA.registries.feeding.payments = mergedByCollection.FeedingPayments;
+    otherReg().payments = mergedByCollection.OtherPayments;
     DATA.teachers = mergedByCollection.Teachers;
     DATA.attendance = mergedByCollection.Attendance;
     DATA.messages = mergedByCollection.Messages;
@@ -2911,7 +2948,7 @@ async function performSync(silent, force){
       renderSyncStatus();
       refreshOpenReports();
       const av = document.querySelector('.nav-item.active');
-      if (av && ['dashboard','students','payments','admissionfees','feedingfees','fees'].includes(av.dataset.view)){
+      if (av && ['dashboard','students','payments','admissionfees','feedingfees','fees','otherpay'].includes(av.dataset.view)){
         const ae = document.activeElement;
         if (!(ae && ['INPUT','TEXTAREA','SELECT'].includes(ae.tagName))) showView(av.dataset.view);
       }
@@ -3133,7 +3170,7 @@ async function hostedBoot(){
           const r = await hostedCall({ action:'createSchool', schoolName: nm, adminPassword: DATA.auth.adminPassword, cashierPassword: DATA.auth.cashierPassword, logo: DATA.meta.logo || null });
           const now = new Date().toISOString();
           DATA.sync.metaUpdatedAt = DATA.sync.metaUpdatedAt || {};
-        ['feeSchedule','admissionAmount','feedingRate','schoolMeta','academicSettings','promotionPath','customSubjects','idCardSettings','auth','mockList','mockGrading','staff','timetable','timetableResult','uiTheme','sigGallery','loginFlyers','departments','dutyRoster','houses','examDuty','positionList','adminProfile','admins'].forEach(k => { DATA.sync.metaUpdatedAt[k] = now; });
+        ['feeSchedule','admissionAmount','feedingRate','schoolMeta','academicSettings','promotionPath','customSubjects','idCardSettings','auth','mockList','mockGrading','staff','timetable','timetableResult','uiTheme','sigGallery','loginFlyers','departments','dutyRoster','houses','examDuty','positionList','adminProfile','admins','otherCatalog'].forEach(k => { DATA.sync.metaUpdatedAt[k] = now; });
           DATA.sync.pushedHashes = {}; DATA.sync.lastKnownServerIds = {}; DATA.sync.dirty = true;
           saveData();
         }
@@ -3290,7 +3327,7 @@ async function connectToExistingLedger(){
 const PROPRIETOR_ID = 'proprietor';
 const PROPRIETOR_NAME = 'Ebenezer Okine';
 const PROPRIETOR_DEFAULT_PIN = '7272';
-const PROP_VIEWS = ['schoolanalytics','departments','duty','houses','examduty','leaderboard','messages','messages-p','overview','dashboard','students','payments','admissionfees','feedingfees','attendance','summary','academic','fees','staff'];
+const PROP_VIEWS = ['schoolanalytics','departments','duty','houses','examduty','leaderboard','messages','messages-p','overview','dashboard','students','payments','admissionfees','feedingfees','otherpay','attendance','summary','academic','fees','staff'];
 let voBypass = false;
 function isProprietorRec(t){ return !!t && (t.isProprietor === true || t.id === PROPRIETOR_ID); }
 /* The proprietor lives in the teachers list (so it syncs like every other login). The stand-in copy is stamped as
@@ -4192,7 +4229,7 @@ function renderOverview(){
   let paid = 0, outstanding = 0, owing = 0;
   active.forEach(s => { const st = studentStats(s); paid += st.paid; if (st.feeKnown && st.balance > 0){ outstanding += st.balance; owing++; } });
   const sum = (arr, d) => arr.filter(p => !d || p.date === d).reduce((a,p) => a + (p.amount||0), 0);
-  const todayAll = sum(DATA.payments, today) + sum(DATA.registries.admission.payments, today) + sum(DATA.registries.feeding.payments, today);
+  const todayAll = sum(DATA.payments, today) + sum(DATA.registries.admission.payments, today) + sum(DATA.registries.feeding.payments, today) + sum(otherReg().payments, today);
   const feedingOwed = DATA.students.reduce((a,s) => a + Math.max(0, feedingBalance(s.id)), 0);
   const last = DATA.sync && DATA.sync.lastSyncTime ? fmtDateTime(DATA.sync.lastSyncTime) : 'not yet';
   renderPresence();
@@ -5228,6 +5265,8 @@ function enterApp(){
     DATA.registries = { admission: { amount:0, payments:[] }, feeding: { rate:0, billingEntries:[], payments:[] } };
     saveData();
   }
+  if (!DATA.registries.other) DATA.registries.other = { payments: [] };
+  if (!Array.isArray(DATA.otherCatalog)) DATA.otherCatalog = [];
   if (!DATA.terms){ DATA.terms = []; saveData(); }
   if (reconcileReceiptCounter()) saveData();
   if (!DATA.promotionPath){ DATA.promotionPath = []; saveData(); }
@@ -5321,7 +5360,7 @@ function showView(name){
   document.getElementById('sidebar').classList.remove('open');
   document.getElementById('backdrop').classList.remove('active');
   const renderers = {dashboard:renderDashboard, admission:renderAdmission, students:renderStudents, payments:renderPaymentsView,
-                      admissionfees:renderAdmissionFeesView, feedingfees:renderFeedingFeesView, teacherscores:renderTeacherScores,
+                      admissionfees:renderAdmissionFeesView, feedingfees:renderFeedingFeesView, otherpay:renderOtherPay, teacherscores:renderTeacherScores,
                       fees:renderFees, import:renderImportView, backup:()=>{}, academic:renderAcademic, settings:renderSettingsView,
                       idcards:renderIdCardList, summary:renderStudentSummaryView, teacheraccounts:renderTeacherSetupPage, attendance:renderAttendance, messages:renderMessages, overview:renderOverview, staff:renderStaffView, studentaccess:renderStudentAccess, assessments:renderAssessments, teacherhome:renderTeacherHome, timetable:renderTimetable, planner:renderPlanner, schoolanalytics:renderSchoolAnalytics, departments:renderDepartments, duty:renderDuty, houses:renderHouses, examduty:renderExamDuty, leaderboard:renderLeaderboard};
   ovAutoRefresh(name === 'overview');
@@ -5409,7 +5448,8 @@ function renderDashboard(){
   const todayTuition = DATA.payments.filter(p=>p.date===today).reduce((s,p)=>s+p.amount,0);
   const todayAdmission = DATA.registries.admission.payments.filter(p=>p.date===today).reduce((s,p)=>s+p.amount,0);
   const todayFeeding = DATA.registries.feeding.payments.filter(p=>p.date===today).reduce((s,p)=>s+p.amount,0);
-  const todayTotal = todayTuition + todayAdmission + todayFeeding;
+  const todayOther = otherReg().payments.filter(p=>p.date===today).reduce((s,p)=>s+p.amount,0);
+  const todayTotal = todayTuition + todayAdmission + todayFeeding + todayOther;
 
   const isAdmin = session.role === 'admin';
   const stats = [
@@ -7691,6 +7731,8 @@ function deleteStudent(id){
   const admissionIds = DATA.registries.admission.payments.filter(p=>p.studentId===id).map(p=>p.id);
   const feedingPayIds = DATA.registries.feeding.payments.filter(p=>p.studentId===id).map(p=>p.id);
   const feedingBillIds = DATA.registries.feeding.billingEntries.filter(e=>e.studentId===id).map(e=>e.id);
+  const otherPayIds = otherReg().payments.filter(p=>p.studentId===id).map(p=>p.id);
+  otherReg().payments = otherReg().payments.filter(p=>p.studentId!==id);
   DATA.students = DATA.students.filter(x=>x.id!==id);
   DATA.payments = DATA.payments.filter(p=>p.studentId!==id);
   DATA.registries.admission.payments = DATA.registries.admission.payments.filter(p=>p.studentId!==id);
@@ -7702,6 +7744,7 @@ function deleteStudent(id){
   admissionIds.forEach(tid => queueTombstone('AdmissionPayments', tid));
   feedingPayIds.forEach(tid => queueTombstone('FeedingPayments', tid));
   feedingBillIds.forEach(tid => queueTombstone('FeedingBilling', tid));
+  otherPayIds.forEach(tid => queueTombstone('OtherPayments', tid));
   saveData();
   renderStudents();
   toast('Student and their payment records deleted.');
@@ -7771,10 +7814,11 @@ function submitPayment(){
   if (!date){ fb.textContent = 'Enter a date.'; return; }
   let receipt = document.getElementById('pay-receipt').value.trim();
   if (!receipt){ receipt = String(DATA.nextReceiptNo).padStart(6,'0'); DATA.nextReceiptNo++; }
-  DATA.payments.push({
+  const _np = {
     id: uid(), studentId: selectedPayStudentId, amount, date, receiptNo: receipt,
     recordedBy: (session.cashierX ? 'cashier' : session.role), byName: payerName(), timestamp: new Date().toISOString()
-  });
+  };
+  DATA.payments.push(_np);
   saveData();
   const s = DATA.students.find(x=>x.id===selectedPayStudentId);
   const st = studentStats(s);
@@ -7783,6 +7827,7 @@ function submitPayment(){
   document.getElementById('pay-receipt').value = '';
   toast('Payment recorded.');
   renderPaymentsLog();
+  rcpOpen('tuition', _np.id, false);
 }
 function renderPaymentsLog(){
   const q = (document.getElementById('pay-log-search').value || '').toLowerCase();
@@ -7802,10 +7847,11 @@ function renderPaymentsLog(){
     const s = DATA.students.find(x=>x.id===p.studentId);
     return `<tr><td>${p.receiptNo}</td><td>${s? escapeHtml(s.name):'(deleted)'}</td><td>${s?escapeHtml(s.class):''}</td>
       <td class="num-cell">${fmtMoney(p.amount)}</td><td>${fmtDate(p.date)}</td><td>${escapeHtml(p.byName||p.recordedBy||'')}</td>
-      <td class="admin-only" style="white-space:nowrap;"><button class="btn btn-sm" onclick="payEditOpen('tuition','${p.id}')">Edit</button> <button class="btn btn-sm btn-danger" onclick="deletePayment('${p.id}')">Delete</button></td></tr>`;
+      <td class="admin-only" style="white-space:nowrap;"><button class="btn btn-sm" onclick="payEditOpen('tuition','${p.id}')">Edit</button> <button class="btn btn-sm btn-danger" onclick="deletePayment('${p.id}')">Delete</button></td>
+      <td><button class="btn btn-sm" onclick="rcpOpen('tuition','${p.id}',true)">Receipt</button></td></tr>`;
   }).join('');
   document.getElementById('payments-log-wrap').innerHTML =
-    `<table><thead><tr><th>Receipt</th><th>Student</th><th>Class</th><th>Amount</th><th>Date</th><th>By</th><th class="admin-only"></th></tr></thead><tbody>${rows}</tbody></table>`;
+    `<table><thead><tr><th>Receipt</th><th>Student</th><th>Class</th><th>Amount</th><th>Date</th><th>By</th><th class="admin-only"></th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
   document.querySelectorAll('#payments-log-wrap .admin-only').forEach(el => el.style.display = isAdmin ? '' : 'none');
 }
 function deletePayment(id){
@@ -7863,7 +7909,7 @@ function payEditSave(){
   if (!date){ fb.textContent = 'Enter a date.'; return; }
   if (!receipt){ fb.textContent = 'Enter a receipt number.'; return; }
   if (studentId === rec.studentId && amount === +rec.amount && date === (rec.date || '').slice(0,10) && receipt === String(rec.receiptNo || '')){ payEditClose(); return; }
-  const dup = [DATA.payments, DATA.registries.admission.payments, DATA.registries.feeding.payments].some(a => a.some(p => p.id !== id && String(p.receiptNo) === receipt));
+  const dup = [DATA.payments, DATA.registries.admission.payments, DATA.registries.feeding.payments, otherReg().payments].some(a => a.some(p => p.id !== id && String(p.receiptNo) === receipt));
   if (dup && !confirm('Another payment already uses receipt number ' + receipt + '. Save anyway?')) return;
   rec.edits = (rec.edits || []).concat([{ at: new Date().toISOString(), by: payerName(), was: { studentId: rec.studentId, amount: rec.amount, date: rec.date, receiptNo: rec.receiptNo } }]).slice(-5);
   rec.studentId = studentId; rec.amount = amount; rec.date = date; rec.receiptNo = receipt;
@@ -7887,11 +7933,247 @@ function openAdmissionHistory(studentId){
   renderAdmissionHistoryBody(studentId);
   document.getElementById('history-modal-overlay').classList.add('active');
 }
+/* ================================================================ RECEIPTS (58mm / 80mm thermal), FOOD TICKETS, UNIFORM & OTHER PAYMENTS */
+function rcpPaper(){ try{ return localStorage.getItem('gj_rcp_w') === '80' ? '80' : '58'; }catch(e){ return '58'; } }
+function rcpSetPaper(v){ try{ localStorage.setItem('gj_rcp_w', v === '80' ? '80' : '58'); }catch(e){} }
+function otherReg(){ if (!DATA.registries.other) DATA.registries.other = { payments: [] }; return DATA.registries.other; }
+const OP_KINDS = { uniform: 'Uniform', classes: 'Classes fee', other: 'Other payment' };
+function rcpFind(kind, id){
+  const arr = kind === 'tuition' ? DATA.payments : kind === 'admission' ? DATA.registries.admission.payments : kind === 'feeding' ? DATA.registries.feeding.payments : otherReg().payments;
+  return (arr || []).find(p => p.id === id) || null;
+}
+function rcpPaidUpTo(arr, p){
+  const key = x => String(x.timestamp || x.date || ''), k = key(p);
+  return (arr || []).filter(x => x.studentId === p.studentId && key(x) <= k).reduce((a, x) => a + (+x.amount || 0), 0);
+}
+function rcpMoney(n){ return 'GH₵' + fmtMoney(n); }
+function rcpDayLabel(ds){ try{ return new Date(ds + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }); }catch(e){ return ds; } }
+function rcpCss(w){
+  const bw = w - 4;
+  return '@page{size:' + w + 'mm auto;margin:0}html,body{margin:0;padding:0;background:#fff}body{width:' + bw + 'mm;padding:2mm;font:11px/1.4 Arial,Helvetica,sans-serif;color:#000}.c{text-align:center}.b{font-weight:700}.sep{border-top:1px dashed #000;margin:5px 0}.row{display:flex;justify-content:space-between;gap:6px}.row span:last-child{text-align:right}.sch{font-size:14px;font-weight:800;text-transform:uppercase;line-height:1.2}.sm{font-size:9.5px}.ttl{font-size:12px;font-weight:800;letter-spacing:.04em}.big{font-size:15px;font-weight:800}.dup{display:inline-block;border:1.5px solid #000;padding:1px 6px;margin-top:3px;font-weight:800;font-size:10.5px}.tk{page-break-after:always;padding-bottom:6px}.tk:last-child{page-break-after:auto}.tkd{font-size:15px;font-weight:800;margin:4px 0}.dl{font-size:10.5px;padding-left:2px}';
+}
+function rcpHead(p, s, title, dup){
+  const m = DATA.meta || {}, t = p.timestamp ? new Date(p.timestamp) : null, pad = n => String(n).padStart(2, '0');
+  const time = t && !isNaN(t.getTime()) ? ' ' + pad(t.getHours()) + ':' + pad(t.getMinutes()) : '';
+  return '<div class="c"><div class="sch">' + escapeHtml(m.schoolName || 'School') + '</div>' + (m.address ? '<div class="sm">' + escapeHtml(m.address) + '</div>' : '') + (m.contact ? '<div class="sm">Tel: ' + escapeHtml(m.contact) + '</div>' : '')
+    + '<div class="sep"></div><div class="ttl">OFFICIAL RECEIPT</div>' + (dup ? '<div class="dup">DUPLICATE COPY</div>' : '') + '</div><div class="sep"></div>'
+    + '<div class="row"><span>Receipt No:</span><span class="b">' + escapeHtml(p.receiptNo || '') + '</span></div>'
+    + '<div class="row"><span>Date:</span><span>' + escapeHtml(fmtDateLong(p.date)) + time + '</span></div>'
+    + '<div class="row"><span>Pupil:</span><span class="b">' + escapeHtml(s ? s.name : '(removed)') + '</span></div>'
+    + '<div class="row"><span>Class:</span><span>' + escapeHtml(s ? s.class : '') + '</span></div><div class="sep"></div>'
+    + '<div class="c ttl">' + escapeHtml(title) + '</div>';
+}
+function rcpHtml(kind, p, dup, width){
+  const w = +width || +rcpPaper(), s = DATA.students.find(x => x.id === p.studentId) || null;
+  let title = '', body = '';
+  const row = (a, b, bold) => '<div class="row' + (bold ? ' b' : '') + '"><span>' + a + '</span><span>' + b + '</span></div>';
+  if (kind === 'tuition'){
+    title = 'SCHOOL FEES';
+    const st = s ? studentStats(s) : null, paid = rcpPaidUpTo(DATA.payments, p);
+    if (st && st.feeKnown){
+      body += row('Fees this term:', rcpMoney(st.fee));
+      if (st.carry) body += row('Brought forward:', rcpMoney(st.carry));
+      body += row('Total paid to date:', rcpMoney(paid)) + row('Balance owing:', rcpMoney(Math.max(0, st.totalOwed - paid)), true);
+    }
+  } else if (kind === 'admission'){
+    title = 'ADMISSION FEE';
+    const due = +DATA.registries.admission.amount || 0, paid = rcpPaidUpTo(DATA.registries.admission.payments, p);
+    if (due) body += row('Admission fee:', rcpMoney(due)) + row('Total paid to date:', rcpMoney(paid)) + row('Balance owing:', rcpMoney(Math.max(0, due - paid)), true);
+  } else if (kind === 'feeding'){
+    title = 'FEEDING FEE';
+    const days = Array.isArray(p.days) ? p.days : [];
+    if (days.length){
+      body += row('Days paid for:', '<b>' + days.length + '</b>') + (p.dayRate ? row('Rate per day:', rcpMoney(p.dayRate)) : '') + '<div class="sep"></div>'
+        + days.map((d, i) => '<div class="dl">' + (i + 1) + '. ' + escapeHtml(rcpDayLabel(d)) + '</div>').join('');
+    } else if (s){
+      const paid = rcpPaidUpTo(DATA.registries.feeding.payments, p), bal = feedingBilled(s.id) - paid;
+      body += row('Feeding payment', '') + row(bal > 0 ? 'Balance owing:' : 'Balance:', rcpMoney(Math.max(0, bal)), true);
+    }
+  } else {
+    title = (OP_KINDS[p.kind] || 'PAYMENT').toUpperCase();
+    (p.items || []).forEach(it => { const q = +it.qty || 1, pr = +it.price || 0; body += '<div class="row"><span>' + (q > 1 ? q + ' x ' : '') + escapeHtml(it.name || '') + '</span><span>' + fmtMoney(q * pr) + '</span></div>'; });
+    const tot = +p.total || (p.items || []).reduce((a, it) => a + (+it.qty || 1) * (+it.price || 0), 0);
+    body += '<div class="sep"></div>' + row('Total:', rcpMoney(tot));
+    if (tot - p.amount > 0.004) body += row('Balance owing:', rcpMoney(tot - p.amount), true);
+    if (p.note) body += '<div class="sm">' + escapeHtml(p.note) + '</div>';
+  }
+  const who = p.byName || (p.recordedBy === 'cashier' ? 'Cashier' : p.recordedBy === 'admin' ? 'Admin' : p.recordedBy || '');
+  return '<html><head><meta charset="utf-8"><title>Receipt ' + escapeHtml(p.receiptNo || '') + '</title><style>' + rcpCss(w) + '</style></head><body>' + rcpHead(p, s, title, dup)
+    + '<div style="margin-top:4px;">' + body + '</div><div class="sep"></div>'
+    + '<div class="row big"><span>PAID</span><span>' + rcpMoney(p.amount) + '</span></div><div class="sep"></div>'
+    + (who ? '<div class="row sm"><span>Received by:</span><span>' + escapeHtml(who) + '</span></div>' : '') + '<div class="c sm" style="margin-top:4px;">Thank you. Please keep this receipt.</div><div style="height:8mm;"></div></body></html>';
+}
+function rcpTicketsHtml(p, width){
+  const w = +width || +rcpPaper(), s = DATA.students.find(x => x.id === p.studentId) || null, m = DATA.meta || {};
+  const days = Array.isArray(p.days) ? p.days : [];
+  return '<html><head><meta charset="utf-8"><title>Food tickets</title><style>' + rcpCss(w) + '</style></head><body>'
+    + days.map((d, i) => '<div class="tk c"><div class="sch">' + escapeHtml(m.schoolName || 'School') + '</div><div class="ttl">FOOD TICKET</div><div class="sep"></div>'
+      + '<div class="b" style="font-size:13px;">' + escapeHtml(s ? s.name : '') + '</div><div>' + escapeHtml(s ? s.class : '') + '</div>'
+      + '<div class="tkd">' + escapeHtml(rcpDayLabel(d)) + '</div><div class="sep"></div><div class="sm">Paid · Receipt ' + escapeHtml(p.receiptNo || '') + ' · ' + (i + 1) + ' of ' + days.length + '</div></div>').join('')
+    + '</body></html>';
+}
+function rcpPrintDoc(html){
+  const old = document.getElementById('rcp-print-frame'); if (old) old.remove();
+  const f = document.createElement('iframe'); f.id = 'rcp-print-frame'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;';
+  document.body.appendChild(f); f.srcdoc = html;
+  f.onload = () => { try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ toast('Could not open the print window.'); } };
+}
+let _rcpCur = null;
+function rcpOpen(kind, id, dup){
+  const p = rcpFind(kind, id); if (!p) return;
+  _rcpCur = { kind, id, dup: !!dup };
+  let ov = document.getElementById('rcp-ov'); if (ov) ov.remove();
+  ov = document.createElement('div'); ov.id = 'rcp-ov'; ov.style.cssText = 'position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:10px;';
+  document.body.appendChild(ov); rcpRender();
+}
+function rcpRender(){
+  const ov = document.getElementById('rcp-ov'); if (!ov || !_rcpCur) return;
+  const p = rcpFind(_rcpCur.kind, _rcpCur.id); if (!p){ ov.remove(); return; }
+  const w = +rcpPaper(), hasDays = _rcpCur.kind === 'feeding' && Array.isArray(p.days) && p.days.length;
+  ov.innerHTML = '<div style="background:var(--paper,#fff);border-radius:16px;max-width:420px;width:100%;max-height:96vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.4);">'
+    + '<div style="padding:12px 14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line);"><b style="flex:1;min-width:100px;">Receipt ' + escapeHtml(p.receiptNo || '') + '</b>'
+    + '<select onchange="rcpSetPaper(this.value);rcpRender()"><option value="58"' + (w === 58 ? ' selected' : '') + '>58 mm paper</option><option value="80"' + (w === 80 ? ' selected' : '') + '>80 mm paper</option></select><button class="btn btn-sm" onclick="document.getElementById(\'rcp-ov\').remove()">Close</button></div>'
+    + '<div style="overflow:auto;padding:12px;background:#eceff4;flex:1;display:flex;justify-content:center;"><iframe id="rcp-prev" style="width:' + Math.round(w * 3.78) + 'px;height:440px;border:0;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.2);"></iframe></div>'
+    + '<div style="padding:12px 14px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;border-top:1px solid var(--line);">' + (hasDays ? '<button class="btn" onclick="rcpDoPrint(\'tickets\')">Print food tickets (' + p.days.length + ')</button>' : '') + '<button class="btn btn-solid" onclick="rcpDoPrint(\'receipt\')">Print receipt</button></div></div>';
+  document.getElementById('rcp-prev').srcdoc = rcpHtml(_rcpCur.kind, p, _rcpCur.dup, w);
+}
+function rcpDoPrint(what){
+  const p = _rcpCur && rcpFind(_rcpCur.kind, _rcpCur.id); if (!p) return;
+  rcpPrintDoc(what === 'tickets' ? rcpTicketsHtml(p) : rcpHtml(_rcpCur.kind, p, _rcpCur.dup));
+}
+
+/* ---- feeding: pay by days, with the date of each day ---- */
+function feedHolidaySet(){ const t = (DATA.academic && DATA.academic.settings && DATA.academic.settings.holidays) || ''; return new Set(String(t).match(/\d{4}-\d{2}-\d{2}/g) || []); }
+function feedPaidDays(studentId){ const st = new Set(); DATA.registries.feeding.payments.filter(p => p.studentId === studentId).forEach(p => (p.days || []).forEach(d => st.add(d))); return st; }
+function feedNextDays(studentId, start, n){
+  const hol = feedHolidaySet(), paid = feedPaidDays(studentId), out = []; let t = attParseDate(start); if (t == null) return out;
+  for (let i = 0; i < 500 && out.length < n; i++, t += ATT_DAY){ const dow = new Date(t).getUTCDay(), ds = attFmt(t); if (dow === 0 || dow === 6 || hol.has(ds) || paid.has(ds)) continue; out.push(ds); }
+  return out;
+}
+const FD = { id: null, edited: false };
+function feedDaysOpen(studentId){
+  const s = DATA.students.find(x => x.id === studentId); if (!s) return;
+  FD.id = studentId; FD.edited = false;
+  let ov = document.getElementById('fd-ov'); if (ov) ov.remove();
+  ov = document.createElement('div'); ov.id = 'fd-ov'; ov.style.cssText = 'position:fixed;inset:0;z-index:9400;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:10px;';
+  const rate = DATA.registries.feeding.rate || 0, start = (document.getElementById('feed-roster-date') || {}).value || todayStr();
+  ov.innerHTML = '<div style="background:var(--paper,#fff);border-radius:16px;max-width:460px;width:100%;max-height:94vh;overflow:auto;padding:16px 18px;box-shadow:0 20px 60px rgba(0,0,0,.4);">'
+    + '<h3 style="margin:0 0 2px;">Feeding by days</h3><p class="hint" style="margin:0 0 10px;"><b>' + escapeHtml(s.name) + '</b> (' + escapeHtml(s.class) + ') · rate ' + fmtMoney(rate) + ' per day</p>'
+    + '<div class="grid-2"><div class="field"><label>Number of days</label><input type="number" id="fd-n" min="1" max="60" value="5" oninput="feedDaysCalc()"></div><div class="field"><label>Starting from</label><input type="date" id="fd-start" value="' + escapeHtml(start) + '" onchange="feedDaysCalc()"></div></div>'
+    + '<p class="hint" style="margin:2px 0 6px;">Weekends, school holidays and days this child has already paid for are skipped. Untick any day you do not want.</p><div id="fd-list" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;"></div>'
+    + '<div class="field"><label>Amount paid (GH₵)</label><input type="number" id="fd-amt" min="0" step="0.01" oninput="FD.edited=true"></div>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end;"><button class="btn" onclick="document.getElementById(\'fd-ov\').remove()">Cancel</button><button class="btn btn-solid" onclick="feedDaysSave()">Record and print</button></div></div>';
+  document.body.appendChild(ov); feedDaysCalc();
+}
+function feedDaysCalc(keepTicks){
+  const n = Math.max(1, Math.min(60, parseInt((document.getElementById('fd-n') || {}).value) || 1)), start = (document.getElementById('fd-start') || {}).value;
+  const days = feedNextDays(FD.id, start, n), box = document.getElementById('fd-list'); if (!box) return;
+  box.innerHTML = days.map(d => '<label style="display:inline-flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:3px 7px;font-size:12px;cursor:pointer;"><input type="checkbox" class="fd-d" value="' + d + '" checked onchange="feedDaysSum()">' + escapeHtml(rcpDayLabel(d)) + '</label>').join('') || '<span class="hint">No school days found.</span>';
+  FD.edited = false; feedDaysSum();
+}
+function feedDaysSum(){
+  if (FD.edited) return; const k = document.querySelectorAll('#fd-list .fd-d:checked').length, a = document.getElementById('fd-amt');
+  if (a) a.value = k ? Math.round(k * (DATA.registries.feeding.rate || 0) * 100) / 100 : '';
+}
+function feedDaysSave(){
+  const days = [...document.querySelectorAll('#fd-list .fd-d:checked')].map(c => c.value), amount = parseFloat((document.getElementById('fd-amt') || {}).value);
+  if (!days.length){ toast('Pick at least one day.'); return; }
+  if (!(amount > 0)){ toast('Enter the amount paid.'); return; }
+  const receipt = String(DATA.nextReceiptNo).padStart(6, '0'); DATA.nextReceiptNo++;
+  const np = { id: uid(), studentId: FD.id, amount, date: (document.getElementById('feed-roster-date') || {}).value || todayStr(), receiptNo: receipt, days, dayRate: DATA.registries.feeding.rate || 0, recordedBy: (session.cashierX ? 'cashier' : session.role), byName: payerName(), timestamp: new Date().toISOString() };
+  DATA.registries.feeding.payments.push(np); saveData();
+  const ov = document.getElementById('fd-ov'); if (ov) ov.remove();
+  try{ renderFeedRoster(); }catch(e){}
+  toast('Recorded ' + days.length + ' day' + (days.length === 1 ? '' : 's') + '.'); rcpOpen('feeding', np.id, false);
+}
+
+/* ---- Uniform, Classes fee and other payments ---- */
+const OP = { rows: [{ name: '', qty: 1, price: 0 }], paidEdited: false };
+function opCan(){ return !!session && (session.role === 'admin' || session.role === 'cashier' || session.cashierX); }
+function renderOtherPay(){
+  const cs = document.getElementById('op-class'); if (!cs) return;
+  const keep = cs.value, classes = [...new Set(DATA.students.filter(s => (s.status || 'active') === 'active').map(s => s.class).filter(Boolean))].sort();
+  cs.innerHTML = '<option value="">Select a class...</option>' + classes.map(c => '<option value="' + escapeHtml(c) + '">' + escapeHtml(c) + '</option>').join(''); if (keep) cs.value = keep;
+  opPickClass(); document.getElementById('op-date').value = document.getElementById('op-date').value || todayStr();
+  opRows(); opCatalogRender(); opLogRender();
+  const adm = session.role === 'admin'; const pc = document.getElementById('op-catalog-panel'); if (pc) pc.style.display = adm ? '' : 'none';
+}
+function opPickClass(){
+  const cls = document.getElementById('op-class').value, sel = document.getElementById('op-student'), keep = sel.value;
+  const list = cls ? DATA.students.filter(s => s.class === cls && (s.status || 'active') === 'active').sort((a, b) => a.name.localeCompare(b.name)) : [];
+  sel.innerHTML = '<option value="">' + (cls ? 'Select a student...' : 'Select a class first...') + '</option>' + list.map(s => '<option value="' + s.id + '">' + escapeHtml(s.name) + '</option>').join(''); sel.disabled = !cls; if (keep) sel.value = keep;
+}
+function opKind(){ return (document.getElementById('op-kind') || {}).value || 'uniform'; }
+function opRows(){
+  const kind = opKind(), box = document.getElementById('op-rows'); if (!box) return;
+  const cat = (DATA.otherCatalog || []).filter(c => c.kind === kind);
+  const dl = '<datalist id="op-dl">' + cat.map(c => '<option value="' + escapeHtml(c.name) + '"></option>').join('') + '</datalist>';
+  box.innerHTML = dl + OP.rows.map((r, i) => '<div style="display:grid;grid-template-columns:1fr 58px 84px 24px;gap:6px;margin-bottom:6px;align-items:center;"><input type="text" list="op-dl" placeholder="' + (kind === 'uniform' ? 'e.g. Wednesday wear - Lacoste' : kind === 'classes' ? 'e.g. Extra classes - Maths' : 'What is it for?') + '" value="' + escapeHtml(r.name) + '" onchange="opSet(' + i + ',\'name\',this.value,true)">'
+    + '<input type="number" min="1" step="1" value="' + (r.qty || 1) + '" title="Quantity" oninput="opSet(' + i + ',\'qty\',this.value)"><input type="number" min="0" step="0.01" value="' + (r.price || '') + '" placeholder="price" oninput="opSet(' + i + ',\'price\',this.value)">'
+    + '<button class="btn btn-sm btn-danger" style="padding:2px 6px;" title="Remove" onclick="opDel(' + i + ')">×</button></div>').join('');
+  opTotal();
+}
+function opSet(i, f, v, rerender){
+  const r = OP.rows[i]; if (!r) return;
+  if (f === 'name'){ r.name = String(v).trim(); const c = (DATA.otherCatalog || []).find(x => x.kind === opKind() && x.name.toLowerCase() === r.name.toLowerCase()); if (c && !(+r.price > 0)) r.price = +c.price || 0; }
+  else if (f === 'qty') r.qty = Math.max(1, parseInt(v) || 1); else r.price = Math.max(0, parseFloat(v) || 0);
+  if (rerender) opRows(); else opTotal();
+}
+function opAdd(){ OP.rows.push({ name: '', qty: 1, price: 0 }); opRows(); }
+function opDel(i){ OP.rows.splice(i, 1); if (!OP.rows.length) OP.rows.push({ name: '', qty: 1, price: 0 }); opRows(); }
+function opSum(){ return OP.rows.reduce((a, r) => a + (r.name ? (+r.qty || 1) * (+r.price || 0) : 0), 0); }
+function opTotal(){
+  const t = Math.round(opSum() * 100) / 100, el = document.getElementById('op-total'), pd = document.getElementById('op-paid');
+  if (el) el.textContent = fmtMoney(t); if (pd && !OP.paidEdited) pd.value = t || '';
+}
+function opKindChanged(){ OP.rows = [{ name: '', qty: 1, price: 0 }]; OP.paidEdited = false; opRows(); }
+function opSave(){
+  const fb = document.getElementById('op-feedback'), sid = document.getElementById('op-student').value;
+  if (!sid){ fb.textContent = 'Select the student first.'; return; }
+  const items = OP.rows.filter(r => r.name && (+r.price) > 0).map(r => ({ name: r.name, qty: +r.qty || 1, price: +r.price }));
+  if (!items.length){ fb.textContent = 'Add at least one item with a name and a price.'; return; }
+  const total = Math.round(items.reduce((a, r) => a + r.qty * r.price, 0) * 100) / 100, amount = parseFloat(document.getElementById('op-paid').value);
+  if (!(amount > 0)){ fb.textContent = 'Enter the amount paid.'; return; }
+  const date = document.getElementById('op-date').value || todayStr();
+  let receipt = (document.getElementById('op-receipt').value || '').trim(); if (!receipt){ receipt = String(DATA.nextReceiptNo).padStart(6, '0'); DATA.nextReceiptNo++; }
+  const np = { id: uid(), studentId: sid, kind: opKind(), items, total, amount, date, receiptNo: receipt, note: (document.getElementById('op-note').value || '').trim(), recordedBy: (session.cashierX ? 'cashier' : session.role), byName: payerName(), timestamp: new Date().toISOString() };
+  otherReg().payments.push(np); saveData();
+  OP.rows = [{ name: '', qty: 1, price: 0 }]; OP.paidEdited = false; document.getElementById('op-receipt').value = ''; document.getElementById('op-note').value = ''; fb.textContent = '';
+  opRows(); opLogRender(); toast('Payment recorded.'); rcpOpen('other', np.id, false);
+}
+function opLogRender(){
+  const wrap = document.getElementById('op-log'); if (!wrap) return;
+  const q = (document.getElementById('op-search') || {}).value || '';
+  let list = [...otherReg().payments].sort((a, b) => String(b.timestamp || b.date).localeCompare(String(a.timestamp || a.date)));
+  if (q) list = list.filter(p => { const s = DATA.students.find(x => x.id === p.studentId); return s && s.name.toLowerCase().includes(q.toLowerCase()); });
+  if (!list.length){ wrap.innerHTML = '<div class="empty-state">Nothing recorded yet.</div>'; return; }
+  wrap.innerHTML = '<table><thead><tr><th>Receipt</th><th>Student</th><th>For</th><th>Paid</th><th>Date</th><th></th></tr></thead><tbody>' + list.slice(0, 150).map(p => {
+    const s = DATA.students.find(x => x.id === p.studentId);
+    return '<tr><td>' + escapeHtml(p.receiptNo || '') + '</td><td>' + (s ? escapeHtml(s.name) + '<div class="hint" style="margin:0;">' + escapeHtml(s.class) + '</div>' : '(removed)') + '</td><td><b>' + escapeHtml(OP_KINDS[p.kind] || '') + '</b>: ' + (p.items || []).map(it => ((+it.qty > 1 ? it.qty + ' x ' : '') + escapeHtml(it.name))).join(', ') + '</td><td class="num-cell">' + fmtMoney(p.amount) + '</td><td>' + fmtDate(p.date) + '</td><td style="white-space:nowrap;"><button class="btn btn-sm" onclick="rcpOpen(\'other\',\'' + p.id + '\',true)">Receipt</button>' + (session.role === 'admin' ? ' <button class="btn btn-sm btn-danger" onclick="opDelete(\'' + p.id + '\')">Delete</button>' : '') + '</td></tr>';
+  }).join('') + '</tbody></table>';
+}
+function opDelete(id){
+  if (session.role !== 'admin') return; if (!confirm('Delete this payment record?')) return;
+  otherReg().payments = otherReg().payments.filter(p => p.id !== id); queueTombstone('OtherPayments', id); saveData(); opLogRender(); toast('Deleted.');
+}
+function opCatalogRender(){
+  const wrap = document.getElementById('op-catalog'); if (!wrap) return;
+  const cat = DATA.otherCatalog || [];
+  wrap.innerHTML = cat.length ? '<table><thead><tr><th>Type</th><th>Item</th><th>Price</th><th></th></tr></thead><tbody>' + cat.map(c => '<tr><td>' + escapeHtml(OP_KINDS[c.kind] || '') + '</td><td>' + escapeHtml(c.name) + '</td><td class="num-cell">' + fmtMoney(c.price) + '</td><td><button class="btn btn-sm btn-danger" onclick="opCatDel(\'' + c.id + '\')">Remove</button></td></tr>').join('') + '</tbody></table>' : '<p class="hint">Nothing saved yet. Items you save here appear as suggestions with their price when the cashier types.</p>';
+}
+function opCatAdd(){
+  if (session.role !== 'admin') return; const name = (document.getElementById('opc-name').value || '').trim(), price = parseFloat(document.getElementById('opc-price').value), kind = document.getElementById('opc-kind').value;
+  if (!name || !(price > 0)){ toast('Type the item name and its price.'); return; }
+  DATA.otherCatalog = (DATA.otherCatalog || []).filter(c => !(c.kind === kind && c.name.toLowerCase() === name.toLowerCase())).concat([{ id: uid(), kind, name, price }]);
+  markMetaDirty('otherCatalog'); saveData(); document.getElementById('opc-name').value = ''; document.getElementById('opc-price').value = ''; opCatalogRender(); opRows(); toast('Saved.');
+}
+function opCatDel(id){ if (session.role !== 'admin') return; DATA.otherCatalog = (DATA.otherCatalog || []).filter(c => c.id !== id); markMetaDirty('otherCatalog'); saveData(); opCatalogRender(); opRows(); }
+
 function renderAdmissionHistoryBody(studentId){
   const rows = DATA.registries.admission.payments.filter(p=>p.studentId===studentId).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   document.getElementById('history-modal-body').innerHTML = rows.length ? `<table><thead><tr><th>Date</th><th>Receipt</th><th>Amount</th><th></th></tr></thead><tbody>${
     rows.map(p => `<tr><td>${fmtDate(p.date)}</td><td>${escapeHtml(p.receiptNo||'')}</td><td class="num-cell">${fmtMoney(p.amount)}</td>
-      <td style="white-space:nowrap;">${session.role === 'admin' ? `<button class="btn btn-sm" onclick="payEditOpen('admission','${p.id}')">Edit</button> ` : ''}<button class="btn btn-sm btn-danger" onclick="deleteAdmissionPayment('${p.id}','${studentId}')">Delete</button></td></tr>`).join('')
+      <td style="white-space:nowrap;"><button class="btn btn-sm" onclick="rcpOpen('admission','${p.id}',true)">Receipt</button> ${session.role === 'admin' ? `<button class="btn btn-sm" onclick="payEditOpen('admission','${p.id}')">Edit</button> ` : ''}<button class="btn btn-sm btn-danger" onclick="deleteAdmissionPayment('${p.id}','${studentId}')">Delete</button></td></tr>`).join('')
   }</tbody></table>` : '<div class="empty-state">No payments recorded yet.</div>';
 }
 function deleteAdmissionPayment(id, studentId){
@@ -7919,7 +8201,7 @@ function renderFeedingHistoryBody(studentId){
   }</tbody></table>` : '<div class="empty-state">None.</div>';
   const payRows = pays.length ? `<table><thead><tr><th>Date</th><th>Receipt</th><th>Amount</th><th></th></tr></thead><tbody>${
     pays.map(p => `<tr><td>${fmtDate(p.date)}</td><td>${escapeHtml(p.receiptNo||'')}</td><td class="num-cell">${fmtMoney(p.amount)}</td>
-      <td style="white-space:nowrap;">${session.role === 'admin' ? `<button class="btn btn-sm" onclick="payEditOpen('feeding','${p.id}')">Edit</button> ` : ''}<button class="btn btn-sm btn-danger" onclick="deleteFeedingPayment('${p.id}','${studentId}')">Delete</button></td></tr>`).join('')
+      <td style="white-space:nowrap;"><button class="btn btn-sm" onclick="rcpOpen('feeding','${p.id}',true)">Receipt</button> ${session.role === 'admin' ? `<button class="btn btn-sm" onclick="payEditOpen('feeding','${p.id}')">Edit</button> ` : ''}<button class="btn btn-sm btn-danger" onclick="deleteFeedingPayment('${p.id}','${studentId}')">Delete</button></td></tr>`).join('')
   }</tbody></table>` : '<div class="empty-state">No payments recorded yet.</div>';
   const auto = feedingAutoDays(studentId);
   const autoRows = auto.length ? `<table><thead><tr><th>Date</th><th>Rate</th></tr></thead><tbody>${auto.map(d => `<tr><td>${fmtDate(d.date)}</td><td class="num-cell">${fmtMoney(d.rate)}</td></tr>`).join('')}</tbody></table><p class="hint">${auto.length} day(s) present = ${fmtMoney(feedingAutoBilled(studentId))}</p>` : '<div class="empty-state">No present days billed automatically yet.</div>';
@@ -8000,13 +8282,15 @@ function submitAdmissionPayment(){
   if (!date){ fb.textContent = 'Enter a date.'; return; }
   let receipt = document.getElementById('admf-pay-receipt').value.trim();
   if (!receipt){ receipt = String(DATA.nextReceiptNo).padStart(6,'0'); DATA.nextReceiptNo++; }
-  DATA.registries.admission.payments.push({id:uid(), studentId, amount, date, receiptNo:receipt, recordedBy:(session.cashierX ? 'cashier' : session.role), byName: payerName(), timestamp:new Date().toISOString()});
+  const _np = {id:uid(), studentId, amount, date, receiptNo:receipt, recordedBy:(session.cashierX ? 'cashier' : session.role), byName: payerName(), timestamp:new Date().toISOString()};
+  DATA.registries.admission.payments.push(_np);
   saveData();
   const s = DATA.students.find(x=>x.id===studentId);
   fb.innerHTML = `<strong style="color:var(--green);">Recorded.</strong> ${escapeHtml(s.name)}'s new admission fee balance: ${fmtMoney(admissionBalance(studentId))}.`;
   document.getElementById('admf-pay-amount').value = '';
   document.getElementById('admf-pay-receipt').value = '';
   toast('Payment recorded.');
+  rcpOpen('admission', _np.id, false);
   populateStudentSelect('admf-class','admf-student', admissionBalance);
   renderAdmissionFeesView(true);
 }
@@ -8104,6 +8388,7 @@ function renderFeedRoster(){
       <td><div style="display:flex;gap:4px;align-items:center;">
         <input type="number" min="0" step="0.01" placeholder="amount" id="feedp-amount-${s.id}" style="width:80px;padding:5px 6px;border:1px solid var(--line);font-size:12.5px;">
         <button class="btn btn-sm" onclick="feedRosterPay('${s.id}')">Pay</button>
+        <button class="btn btn-sm btn-gold" title="Pay for a number of days and print food tickets" onclick="feedDaysOpen('${s.id}')">By days</button>
       </div></td>
       <td><button class="btn btn-sm" onclick="openFeedingHistory('${s.id}')">History</button></td>
       ${isAdmin ? `<td class="admin-only"><div style="display:flex;gap:4px;align-items:center;">
@@ -8150,11 +8435,13 @@ function feedRosterPay(studentId){
   if (!amount || amount<=0){ toast('Enter an amount greater than zero.'); return; }
   const date = document.getElementById('feed-roster-date').value || todayStr();
   let receipt = String(DATA.nextReceiptNo).padStart(6,'0'); DATA.nextReceiptNo++;
-  DATA.registries.feeding.payments.push({id:uid(), studentId, amount, date, receiptNo:receipt, recordedBy:(session.cashierX ? 'cashier' : session.role), byName: payerName(), timestamp:new Date().toISOString()});
+  const _np = {id:uid(), studentId, amount, date, receiptNo:receipt, recordedBy:(session.cashierX ? 'cashier' : session.role), byName: payerName(), timestamp:new Date().toISOString()};
+  DATA.registries.feeding.payments.push(_np);
   saveData();
   const s = DATA.students.find(x=>x.id===studentId);
   toast(`Recorded ${fmtMoney(amount)} from ${s.name}. New balance: ${fmtMoney(feedingBalance(studentId))}.`);
   renderFeedRoster();
+  rcpOpen('feeding', _np.id, false);
 }
 
 /* ---------- ATTENDANCE REGISTER ----------
@@ -12624,7 +12911,7 @@ const GJ_IC = {
 };
 function gjIcon(name, size){ return '<svg viewBox="0 0 24 24" width="' + (size || 18) + '" height="' + (size || 18) + '" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (GJ_IC[name] || GJ_IC.folder) + '</svg>'; }
 const GJ_NAVIC = { teacherhome:['home','#f97316,#fb923c'], timetable:['clock','#06b6d4,#22d3ee'], planner:['book','#8b5cf6,#a78bfa'], dashboard:['home','#3b82f6,#60a5fa'], overview:['chart','#6366f1,#818cf8'], admission:['userplus','#10b981,#34d399'], students:['users','#0ea5e9,#38bdf8'],
-  payments:['card','#22c55e,#4ade80'], admissionfees:['ticket','#f59e0b,#fbbf24'], feedingfees:['utensils','#ef4444,#f87171'], messages:['chat','#ec4899,#f472b6'], 'messages-p':['phone','#14b8a6,#2dd4bf'], attendance:['calendar','#8b5cf6,#c084fc'], teacherscores:['pen','#f97316,#fdba74'],
+  payments:['card','#22c55e,#4ade80'], admissionfees:['ticket','#f59e0b,#fbbf24'], feedingfees:['utensils','#ef4444,#f87171'], otherpay:['cash','#8b5cf6,#a78bfa'], messages:['chat','#ec4899,#f472b6'], 'messages-p':['phone','#14b8a6,#2dd4bf'], attendance:['calendar','#8b5cf6,#c084fc'], teacherscores:['pen','#f97316,#fdba74'],
   assessments:['clipboard','#06b6d4,#67e8f9'], fees:['cash','#16a34a,#4ade80'], import:['upload','#0ea5e9,#7dd3fc'], backup:['backup','#64748b,#94a3b8'], academic:['trophy','#eab308,#fde047'], summary:['sheet','#6366f1,#a5b4fc'], idcards:['id','#f43f5e,#fb7185'],
   schoolanalytics:['chart','#0ea5e9,#6366f1'], departments:['users','#14b8a6,#22d3ee'], duty:['shield','#f97316,#fb923c'], houses:['trophy','#f59e0b,#ef4444'], leaderboard:['trophy','#eab308,#f97316'], examduty:['clock','#6366f1,#8b5cf6'], teacheraccounts:['key','#a855f7,#c084fc'], staff:['briefcase','#14b8a6,#5eead4'], studentaccess:['shield','#0d9488,#2dd4bf'], settings:['cog','#475569,#94a3b8'] };
 function gjDecorateNav(){
@@ -13060,7 +13347,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.06-c';
+const APP_VERSION = '2026.12.07-a';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
@@ -14348,19 +14635,19 @@ function tpRender(){
 const ACCESS_GROUPS = [
   ['Home', [['dashboard','Dashboard'],['overview','Overview'],['leaderboard','Leaderboard']]],
   ['Students', [['admission','New Admission'],['students','Students list'],['summary','Student Summary'],['import','Import Students'],['idcards','ID Cards'],['studentaccess','Student Access']]],
-  ['Fees', [['payments','Payments'],['admissionfees','Admission Fee'],['feedingfees','Feeding Fee'],['fees','Fee Schedule']]],
+  ['Fees', [['payments','Payments'],['admissionfees','Admission Fee'],['feedingfees','Feeding Fee'],['otherpay','Uniform & Other Payments'],['fees','Fee Schedule']]],
   ['Attendance & Exams', [['attendance','Attendance (all classes)'],['assessments','Homework & Tests'],['academic','Academic Records'],['schoolanalytics','School Analytics']]],
   ['Employees', [['staff','Staff'],['teacheraccounts','Teacher Accounts'],['timetable','Timetable'],['departments','Departments'],['duty','Duty Roster'],['houses','Houses'],['examduty','Exam Duty'],['planner','Lesson Planner']]],
   ['Messages', [['messages-p','SMS & WhatsApp to parents']]],
   ['School', [['settings','Settings'],['backup','Backup & Restore']]]
 ];
 const ACCESS_SENSITIVE = ['settings','backup','teacheraccounts','fees','staff','studentaccess'];
-const CASHIER_NATIVE = ['dashboard','admission','students','payments','admissionfees','feedingfees','summary'];
-const ASSIST_DEFAULT = ['dashboard','overview','admission','students','summary','import','idcards','payments','admissionfees','feedingfees','attendance','assessments','academic','timetable','planner','messages-p'];
+const CASHIER_NATIVE = ['dashboard','admission','students','payments','admissionfees','feedingfees','otherpay','summary'];
+const ASSIST_DEFAULT = ['dashboard','overview','admission','students','summary','import','idcards','payments','admissionfees','feedingfees','otherpay','attendance','assessments','academic','timetable','planner','messages-p'];
 const TEACHER_OWN = ['teacherhome','teacherscores','timetable','planner','summary','attendance','assessments','houses','examduty','leaderboard'];
 const ACCESS_PRESETS = {
   none: [],
-  data: ['dashboard','admission','students','summary','idcards','payments','admissionfees','feedingfees','attendance','academic'],
+  data: ['dashboard','admission','students','summary','idcards','payments','admissionfees','feedingfees','otherpay','attendance','academic'],
   full: ASSIST_DEFAULT.slice()
 };
 function accessOf(rec){ if (!rec || !rec.assistant) return []; return Array.isArray(rec.access) ? rec.access : ASSIST_DEFAULT.slice(); }
@@ -14649,7 +14936,7 @@ async function stuInlineLogin(){
 /* ---------- eSkooly-style grouped sidebar with menu search + breadcrumbs ---------- */
 const NAV_GROUPS = [
   { k:'students', t:'Students', ic:'users', c:'#0ea5e9,#38bdf8', v:['admission','students','summary','import','idcards','studentaccess'] },
-  { k:'fees', t:'Fees', ic:'cash', c:'#22c55e,#4ade80', v:['payments','admissionfees','feedingfees','fees'] },
+  { k:'fees', t:'Fees', ic:'cash', c:'#22c55e,#4ade80', v:['payments','admissionfees','feedingfees','otherpay','fees'] },
   { k:'exams', t:'Exams & Records', ic:'trophy', c:'#eab308,#fde047', v:['teacherscores','assessments','academic','schoolanalytics'] },
   { k:'emp', t:'Employees', ic:'briefcase', c:'#14b8a6,#5eead4', v:['staff','teacheraccounts','timetable','departments','duty','houses','examduty','planner'] },
   { k:'msg', t:'Messages', ic:'chat', c:'#ec4899,#f472b6', v:['messages','messages-p'] },
