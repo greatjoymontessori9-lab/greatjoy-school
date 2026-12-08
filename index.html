@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.07-b';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.08-b';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -1071,6 +1071,7 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
       <button class="nav-item" id="nav-messages" data-view="messages" onclick="msgGo('inbox')">Messaging</button>
       <button class="nav-item" id="nav-sms" data-view="messages-p" onclick="msgGo('parents')">SMS &amp; WhatsApp</button>
       <button class="nav-item" id="nav-attendance" data-view="attendance" onclick="showView('attendance')">Attendance</button>
+      <button class="nav-item" id="nav-crechefeed" data-view="crechefeed" onclick="showView('crechefeed')" style="display:none;">Creche Feeding</button>
       <button class="nav-item teacher-only" data-view="teacherscores" onclick="showView('teacherscores')" style="display:none;">Enter Scores</button>
       <button class="nav-item" id="nav-assessments" data-view="assessments" onclick="showView('assessments')" style="display:none;">Homework &amp; Tests</button>
       <div class="nav-divider admin-only"></div>
@@ -1379,17 +1380,30 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
       <!-- FEEDING FEE -->
       <div class="view" id="view-feedingfees">
         <div class="view-header">
-          <div><h1 class="view-title">Feeding Fee</h1><p class="view-sub">Billing is automatic from Attendance. Pick a class and record payments — the balance goes down as parents pay.</p></div>
+          <div><h1 class="view-title">Feeding Fee</h1><p class="view-sub">Children are billed automatically for every day they are marked present in Attendance. Choose a class, then tap a child to record a payment.</p></div>
         </div>
-        <div class="panel admin-only">
-          <h3>Current per-day rate</h3>
-          <p class="hint">Each school day's register keeps the rate it was taken at, so changing this only affects days taken from now on. Present days are billed automatically.</p>
+        <div class="panel" id="fc-top">
+          <div class="grid-2">
+            <div class="field">
+              <label for="feed-roster-class">1. Choose a class</label>
+              <select id="feed-roster-class" onchange="feedUi.q='';renderFeedRoster()"><option value="">Select a class...</option></select>
+            </div>
+            <div class="field">
+              <label for="feed-roster-date">Date on the receipt</label>
+              <input type="date" id="feed-roster-date">
+            </div>
+          </div>
+          <p class="hint" id="feed-roster-rate-hint" style="margin:0;"></p>
+        </div>
+        <div id="feed-roster-wrap"></div>
+        <details class="panel admin-only" id="fc-rates" style="margin-top:14px;">
+          <summary style="cursor:pointer;font-weight:700;">Rates (admin): change the price per day</summary>
+          <h3 style="margin-top:12px;">Normal rate for every class</h3>
+          <p class="hint">Each school day keeps the rate it was taken at, so changing this only affects days taken from now on.</p>
           <div class="field" style="max-width:220px;"><input type="number" id="feed-rate" min="0" step="0.01"></div>
           <button class="btn btn-solid" onclick="saveFeedingRate()">Save rate</button>
-        </div>
-        <div class="panel admin-only">
-          <h3>Special rate for a class</h3>
-          <p class="hint">For a class that pays a different amount per day (for example a discount for JHS 3). Receipts and the class's feeding bill use it. To correct days already taken, also fill in "Change earlier days from".</p>
+          <h3 style="margin-top:18px;">Special rate for one class</h3>
+          <p class="hint">For a class that pays a different amount per day (for example JHS 3 at 5). To correct days already taken, also fill in "Change earlier days from".</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;">
             <div class="field" style="margin:0;"><label for="fcr-class">Class</label><select id="fcr-class"><option value="">Select a class...</option></select></div>
             <div class="field" style="margin:0;"><label for="fcr-rate">Rate per day</label><input type="number" id="fcr-rate" min="0" step="0.01" style="width:100px;"></div>
@@ -1397,27 +1411,17 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
             <button class="btn btn-solid" onclick="feedClassRateSave()">Save class rate</button>
           </div>
           <div id="fcr-list"></div>
-        </div>
-        <div class="panel">
-          <div class="grid-2">
-            <div class="field">
-              <label for="feed-roster-class">Class</label>
-              <select id="feed-roster-class" onchange="renderFeedRoster()"><option value="">Select a class...</option></select>
-            </div>
-            <div class="field">
-              <label for="feed-roster-date">Payment date</label>
-              <input type="date" id="feed-roster-date">
-            </div>
-          </div>
-          <p class="hint" id="feed-roster-rate-hint"></p>
-          <div id="feed-roster-wrap"></div>
-        </div>
+        </details>
       </div>
 
       <!-- TEACHER: ENTER SCORES -->
       <div class="view" id="view-attendance">
         <div class="view-header"><div><h1 class="view-title">Attendance Register</h1><p class="view-sub" id="attendance-sub">Tick each child who is present. Unticked on a day you have taken = absent.</p></div></div>
         <div id="attendance-content"></div>
+      </div>
+      <div class="view" id="view-crechefeed">
+        <div class="view-header"><div><h1 class="view-title">Creche Feeding</h1><p class="view-sub">Tick each Creche child who ate on the day, from the paper register. This is for feeding fees only. It is not attendance and does not touch report sheets.</p></div></div>
+        <div id="crechefeed-content"></div>
       </div>
       <div class="view" id="view-teacherhome">
         <div class="view-header"><div><h1 class="view-title" id="th-title">My Day</h1><p class="view-sub" id="th-sub"></p></div></div>
@@ -3340,7 +3344,7 @@ async function connectToExistingLedger(){
 const PROPRIETOR_ID = 'proprietor';
 const PROPRIETOR_NAME = 'Ebenezer Okine';
 const PROPRIETOR_DEFAULT_PIN = '7272';
-const PROP_VIEWS = ['schoolanalytics','departments','duty','houses','examduty','leaderboard','messages','messages-p','overview','dashboard','students','payments','admissionfees','feedingfees','otherpay','attendance','summary','academic','fees','staff'];
+const PROP_VIEWS = ['schoolanalytics','departments','duty','houses','examduty','leaderboard','messages','messages-p','overview','dashboard','students','payments','admissionfees','feedingfees','otherpay','crechefeed','attendance','summary','academic','fees','staff'];
 let voBypass = false;
 function isProprietorRec(t){ return !!t && (t.isProprietor === true || t.id === PROPRIETOR_ID); }
 /* The proprietor lives in the teachers list (so it syncs like every other login). The stand-in copy is stamped as
@@ -5343,7 +5347,7 @@ function enterApp(){
   if (!DATA.messages) DATA.messages = [];
   try{ bdayEnsureMessages(); }catch(e){}
   msgBell(); renderBdayBar();
-  try{ gjNavBuild(); accessNavApply(); gjNavRefresh(); gjNavActive(); }catch(e){ console.error(e); }
+  try{ gjNavBuild(); accessNavApply(); crecheNav(); gjNavRefresh(); gjNavActive(); }catch(e){ console.error(e); }
   try{ gjLook2Init(); }catch(e){ console.error(e); }
   startPresence();
 }
@@ -5373,7 +5377,7 @@ function showView(name){
   document.getElementById('sidebar').classList.remove('open');
   document.getElementById('backdrop').classList.remove('active');
   const renderers = {dashboard:renderDashboard, admission:renderAdmission, students:renderStudents, payments:renderPaymentsView,
-                      admissionfees:renderAdmissionFeesView, feedingfees:renderFeedingFeesView, otherpay:renderOtherPay, teacherscores:renderTeacherScores,
+                      admissionfees:renderAdmissionFeesView, feedingfees:renderFeedingFeesView, otherpay:renderOtherPay, crechefeed:renderCrecheFeed, teacherscores:renderTeacherScores,
                       fees:renderFees, import:renderImportView, backup:()=>{}, academic:renderAcademic, settings:renderSettingsView,
                       idcards:renderIdCardList, summary:renderStudentSummaryView, teacheraccounts:renderTeacherSetupPage, attendance:renderAttendance, messages:renderMessages, overview:renderOverview, staff:renderStaffView, studentaccess:renderStudentAccess, assessments:renderAssessments, teacherhome:renderTeacherHome, timetable:renderTimetable, planner:renderPlanner, schoolanalytics:renderSchoolAnalytics, departments:renderDepartments, duty:renderDuty, houses:renderHouses, examduty:renderExamDuty, leaderboard:renderLeaderboard};
   ovAutoRefresh(name === 'overview');
@@ -8392,51 +8396,79 @@ function renderFeedingFeesView(){
   populateClassSelect('feed-roster-class'); populateClassSelect('fcr-class');
   { const l = document.getElementById('fcr-list'); if (l) l.innerHTML = feedClassRatesHtml(); }
   { const rc = document.getElementById('feed-roster-class').value, cr = feedClassRates(), extra = Object.keys(cr).length ? ' Special: ' + Object.keys(cr).map(k => feedKeyLabel(k) + ' ' + fmtMoney(cr[k])).join(', ') + '.' : '';
-    document.getElementById('feed-roster-rate-hint').textContent = `Current rate: ${fmtMoney(DATA.registries.feeding.rate||0)} per day.` + extra; }
+    document.getElementById('feed-roster-rate-hint').textContent = `Price per day: ${fmtMoney(feedRateFor(rc))}` + (rc ? ' for ' + rc : ' (normal rate)') + '.' + extra; }
   renderFeedRoster();
 }
+const feedUi = { q: '', f: 'all', sort: 'az' };
+function feedRowData(s){ const billed = feedingBilled(s.id), paid = feedingPaid(s.id); return { s, billed, paid, bal: billed - paid, days: feedingAutoDays(s.id).length }; }
 function renderFeedRoster(){
   const cls = document.getElementById('feed-roster-class').value;
   const wrap = document.getElementById('feed-roster-wrap');
-  if (!cls){ wrap.innerHTML = '<div class="empty-state">Select a class to see its students.</div>'; return; }
+  if (!cls){ wrap.innerHTML = '<div class="panel"><div class="empty-state">Choose a class above to see its children.</div></div>'; return; }
   const inClass = DATA.students.filter(s => s.class === cls).sort((a,b)=>a.name.localeCompare(b.name));
-  if (inClass.length === 0){ wrap.innerHTML = '<div class="empty-state">No students in this class yet.</div>'; return; }
-  const isAdmin = session.role === 'admin';
-  let tb = 0, tp = 0;
+  if (inClass.length === 0){ wrap.innerHTML = '<div class="panel"><div class="empty-state">No students in this class yet.</div></div>'; return; }
   const payers = inClass.filter(s => !s.noFeeding), excluded = inClass.filter(s => s.noFeeding);
-  const rows = payers.map(s => {
-    const billed = feedingBilled(s.id), paid = feedingPaid(s.id), bal = billed - paid;
-    tb += billed; tp += paid;
-    const days = feedingAutoDays(s.id).length;
-    const status = bal>0?'Still Owing':(bal===0?'Paid in Full':'Overpaid by '+fmtMoney(Math.abs(bal)));
-    const statusClass = bal>0?'status-owing':(bal===0?'status-paid':'status-over');
-    return `<tr>
-      <td>${escapeHtml(s.name)}</td>
-      <td class="num-cell">${days}</td>
-      <td class="num-cell">${fmtMoney(billed)}</td>
-      <td class="num-cell">${fmtMoney(paid)}</td>
-      <td class="num-cell"><strong>${fmtMoney(bal)}</strong></td>
-      <td><span class="status-badge ${statusClass}">${status}</span></td>
-      <td><div style="display:flex;gap:4px;align-items:center;">
-        <input type="number" min="0" step="0.01" placeholder="amount" id="feedp-amount-${s.id}" style="width:80px;padding:5px 6px;border:1px solid var(--line);font-size:12.5px;">
-        <button class="btn btn-sm" onclick="feedRosterPay('${s.id}')">Pay</button>
-        <button class="btn btn-sm btn-gold" title="Pay for a number of days and print food tickets" onclick="feedDaysOpen('${s.id}')">By days</button>
-      </div></td>
-      <td><button class="btn btn-sm" onclick="openFeedingHistory('${s.id}')">History</button></td>
-      ${isAdmin ? `<td class="admin-only"><div style="display:flex;gap:4px;align-items:center;">
-        <input type="number" step="1" placeholder="+/- days" id="feedb-days-${s.id}" style="width:70px;padding:5px 6px;border:1px solid var(--line);font-size:12.5px;">
-        <button class="btn btn-sm" onclick="feedRosterBillDays('${s.id}')">Adjust</button>
-        <button class="btn btn-sm" title="This child does not pay feeding fee" onclick="setNoFeeding('${s.id}', true)">Not on feeding</button></div></td>` : ''}
-    </tr>`;
-  }).join('');
-  const rate = feedRateFor(cls);
+  const rd = payers.map(feedRowData);
+  const tb = rd.reduce((a,r) => a + r.billed, 0), tp = rd.reduce((a,r) => a + r.paid, 0), owing = rd.filter(r => r.bal > 0).length;
+  const rate = feedRateFor(cls), isAdmin = session.role === 'admin';
+  const card = (label, val, color) => '<div style="flex:1 1 130px;min-width:120px;background:var(--paper,#fff);border:1px solid var(--line);border-radius:14px;padding:10px 12px;"><div style="font-size:11.5px;color:var(--muted,#667);font-weight:600;">' + label + '</div><div style="font-size:19px;font-weight:800;' + (color ? 'color:' + color + ';' : '') + '">' + val + '</div></div>';
   const exRows = excluded.map(s => `<tr><td>${escapeHtml(s.name)}</td><td class="num-cell">${feedingPresentDays(s.id)}</td><td class="num-cell">${fmtMoney(feedingPaid(s.id))}</td>
       <td>${isAdmin ? `<button class="btn btn-sm" onclick="setNoFeeding('${s.id}', false)">Put back on feeding</button>` : ''}</td></tr>`).join('');
-  wrap.innerHTML = (rate ? '' : '<div class="gate-error" style="margin-bottom:10px;">The per-day rate is 0, so days taken from now on would be billed GH₵0. Set the rate first.</div>') +
-    `<p class="hint" style="margin:0 0 8px;">Billing is automatic: each day the class teacher marks a child present in Attendance adds one feeding day at the rate then. Class total — billed ${fmtMoney(tb)}, paid ${fmtMoney(tp)}, still owing ${fmtMoney(tb - tp)}.</p>` +
-    (payers.length ? `<table><thead><tr><th>Name</th><th>Days fed</th><th>Billed</th><th>Paid</th><th>Balance</th><th>Status</th><th>Record payment</th><th></th>${isAdmin ? '<th class="admin-only">Adjust (admin)</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>` : '<div class="empty-state">Every child in this class is marked as not on feeding.</div>') +
-    (excluded.length ? `<h3 style="font-size:14px;margin:18px 0 6px;">Not on feeding (not billed) — ${excluded.length}</h3><p class="hint" style="margin:0 0 8px;">These children are left out of the feeding bill and the totals above. Their days present are shown for information only.</p><table><thead><tr><th>Name</th><th>Days present</th><th>Paid (if any)</th><th></th></tr></thead><tbody>${exRows}</tbody></table>` : '');
+  const chip = (k, t) => '<button type="button" class="btn btn-sm' + (feedUi.f === k ? ' btn-solid' : '') + '" onclick="feedUi.f=\'' + k + '\';renderFeedRoster()">' + t + '</button>';
+  wrap.innerHTML = (rate ? '' : '<div class="gate-error" style="margin-bottom:10px;">The per-day rate is 0, so days taken from now on would be billed GH₵0. Set the rate first (Rates, at the bottom).</div>')
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">' + card('Billed so far', fmtMoney(tb)) + card('Paid', fmtMoney(tp), 'var(--green,#15803d)') + card('Still owing', fmtMoney(tb - tp), (tb - tp) > 0 ? 'var(--red,#b91c1c)' : '') + card('Children owing', owing + ' of ' + payers.length) + '</div>'
+    + (payers.length ? '<div class="panel" style="padding:12px;"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">'
+      + '<input type="search" id="fc-q" placeholder="Find a child by name..." value="' + escapeHtml(feedUi.q) + '" oninput="feedUi.q=this.value;feedListRender()" style="flex:1 1 180px;min-width:150px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;">'
+      + chip('all', 'Everyone') + chip('owing', 'Still owing') + chip('paid', 'Paid up')
+      + '<select onchange="feedUi.sort=this.value;renderFeedRoster()" style="padding:7px;border:1px solid var(--line);border-radius:10px;"><option value="az"' + (feedUi.sort === 'az' ? ' selected' : '') + '>A to Z</option><option value="most"' + (feedUi.sort === 'most' ? ' selected' : '') + '>Owes most first</option></select></div>'
+      + '<p class="hint" id="fc-count" style="margin:0 0 8px;"></p><div id="fc-list"></div></div>'
+      : '<div class="panel"><div class="empty-state">Every child in this class is marked as not on feeding.</div></div>')
+    + (excluded.length ? `<div class="panel"><h3 style="font-size:14px;margin:0 0 6px;">Not on feeding (not billed): ${excluded.length}</h3><p class="hint" style="margin:0 0 8px;">These children are left out of the bill and the totals above.</p><table><thead><tr><th>Name</th><th>Days present</th><th>Paid (if any)</th><th></th></tr></thead><tbody>${exRows}</tbody></table></div>` : '');
+  feedListRender();
 }
+function feedListRender(){
+  const list = document.getElementById('fc-list'); if (!list) return;
+  const cls = document.getElementById('feed-roster-class').value;
+  let rd = DATA.students.filter(s => s.class === cls && !s.noFeeding).map(feedRowData);
+  const total = rd.length, q = feedUi.q.trim().toLowerCase();
+  if (q) rd = rd.filter(r => r.s.name.toLowerCase().indexOf(q) >= 0);
+  if (feedUi.f === 'owing') rd = rd.filter(r => r.bal > 0); else if (feedUi.f === 'paid') rd = rd.filter(r => r.bal <= 0);
+  rd.sort((a,b) => feedUi.sort === 'most' ? (b.bal - a.bal) || a.s.name.localeCompare(b.s.name) : a.s.name.localeCompare(b.s.name));
+  const cnt = document.getElementById('fc-count'); if (cnt) cnt.textContent = 'Showing ' + rd.length + ' of ' + total + ' children. Tap a child for payment, history and more.';
+  list.innerHTML = rd.length ? rd.map(r => {
+    const s = r.s, owes = r.bal > 0, over = r.bal < 0;
+    const col = owes ? 'var(--red,#b91c1c)' : 'var(--green,#15803d)', bg = owes ? 'var(--red-bg,#fee2e2)' : 'var(--green-bg,#dcfce7)';
+    const word = owes ? 'Owes' : (over ? 'Paid extra' : 'Paid up');
+    return '<div onclick="fcOpen(\'' + s.id + '\')" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--line);border-left:5px solid ' + col + ';border-radius:12px;padding:9px 12px;margin-bottom:8px;cursor:pointer;background:var(--paper,#fff);">'
+      + '<div style="min-width:150px;flex:1 1 160px;"><div style="font-weight:700;">' + escapeHtml(s.name) + '</div><div style="font-size:12px;color:var(--muted,#667);">' + r.days + ' day' + (r.days === 1 ? '' : 's') + ' fed &middot; billed ' + fmtMoney(r.billed) + ' &middot; paid ' + fmtMoney(r.paid) + '</div></div>'
+      + '<div style="text-align:right;"><div style="font-size:11px;font-weight:700;color:' + col + ';">' + word + '</div><div style="font-size:18px;font-weight:800;color:' + col + ';">' + fmtMoney(Math.abs(r.bal)) + '</div></div>'
+      + '<div style="display:flex;gap:6px;" onclick="event.stopPropagation()"><button class="btn btn-sm btn-solid" onclick="fcOpen(\'' + s.id + '\')">Pay</button><button class="btn btn-sm btn-gold" title="Pay for a number of days and print food tickets" onclick="feedDaysOpen(\'' + s.id + '\')">By days</button></div></div>';
+  }).join('') : '<div class="empty-state">No child matches. Clear the search or choose "Everyone".</div>';
+}
+function fcClose(){ const o = document.getElementById('fc-ov'); if (o) o.remove(); }
+function fcOpen(id){
+  const s = DATA.students.find(x => x.id === id); if (!s) return;
+  const r = feedRowData(s), isAdmin = session.role === 'admin', owes = r.bal > 0;
+  fcClose();
+  const ov = document.createElement('div'); ov.id = 'fc-ov'; ov.style.cssText = 'position:fixed;inset:0;z-index:9300;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:10px;';
+  ov.onclick = e => { if (e.target === ov) fcClose(); };
+  const stat = (l, v, c) => '<div style="flex:1;min-width:90px;background:var(--bg,#f6f6f6);border-radius:10px;padding:7px 9px;"><div style="font-size:11px;color:var(--muted,#667);">' + l + '</div><div style="font-weight:800;' + (c ? 'color:' + c + ';' : '') + '">' + v + '</div></div>';
+  ov.innerHTML = '<div style="background:var(--paper,#fff);border-radius:16px;max-width:480px;width:100%;max-height:94vh;overflow:auto;padding:16px 18px;box-shadow:0 20px 60px rgba(0,0,0,.4);">'
+    + '<div style="display:flex;justify-content:space-between;gap:8px;"><div><h3 style="margin:0;">' + escapeHtml(s.name) + '</h3><p class="hint" style="margin:0 0 10px;">' + escapeHtml(s.class) + ' &middot; ' + fmtMoney(feedRateFor(s.class)) + ' per day</p></div><button class="btn btn-sm" onclick="fcClose()">Close</button></div>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">' + stat('Days fed', r.days) + stat('Billed', fmtMoney(r.billed)) + stat('Paid', fmtMoney(r.paid)) + stat(owes ? 'Owes' : (r.bal < 0 ? 'Paid extra' : 'Balance'), fmtMoney(Math.abs(r.bal)), owes ? 'var(--red,#b91c1c)' : 'var(--green,#15803d)') + '</div>'
+    + '<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px;"><strong>Record a payment</strong><p class="hint" style="margin:2px 0 6px;">Type the money received. A receipt prints after.</p>'
+    + '<div style="display:flex;gap:6px;"><input type="number" min="0" step="0.01" placeholder="Amount (GH₵)" id="feedp-amount-' + id + '" ' + (owes ? 'value="' + r.bal.toFixed(2) + '" ' : '') + 'style="flex:1;padding:9px;border:1px solid var(--line);border-radius:10px;"><button class="btn btn-solid" onclick="fcPay(\'' + id + '\')">Pay</button></div></div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><button class="btn btn-gold" style="flex:1;" onclick="fcClose();feedDaysOpen(\'' + id + '\')">Pay for days &amp; print food tickets</button><button class="btn" style="flex:1;" onclick="fcClose();openFeedingHistory(\'' + id + '\')">History &amp; receipts</button></div>'
+    + (isAdmin ? '<details style="border:1px dashed var(--line);border-radius:12px;padding:8px 12px;"><summary style="cursor:pointer;font-weight:700;">Admin: fix the days or stop billing</summary>'
+      + '<p class="hint" style="margin:8px 0 4px;"><b>Fix the days.</b> If attendance was marked wrongly, type how many days to add (for example 2) or take off (for example -1), then press Adjust.</p>'
+      + '<div style="display:flex;gap:6px;margin-bottom:10px;"><input type="number" step="1" placeholder="+/- days" id="feedb-days-' + id + '" style="width:110px;padding:8px;border:1px solid var(--line);border-radius:10px;"><button class="btn btn-sm" onclick="fcAdjust(\'' + id + '\')">Adjust</button></div>'
+      + '<p class="hint" style="margin:0 0 4px;"><b>Not on feeding.</b> For a child who does not eat at school. They stop being billed.</p><button class="btn btn-sm" onclick="fcClose();setNoFeeding(\'' + id + '\', true)">Not on feeding</button></details>' : '')
+    + '</div>';
+  document.body.appendChild(ov);
+  const inp = document.getElementById('feedp-amount-' + id); if (inp){ inp.focus(); inp.select(); }
+}
+function fcPay(id){ const v = parseFloat((document.getElementById('feedp-amount-' + id) || {}).value); if (!v || v <= 0){ toast('Type the amount received.'); return; } feedRosterPay(id); fcClose(); }
+function fcAdjust(id){ const v = parseInt((document.getElementById('feedb-days-' + id) || {}).value); if (!v){ toast('Type a number of days, with a minus sign to take days off.'); return; } feedRosterBillDays(id); fcClose(); }
 function setNoFeeding(studentId, on){
   if (session.role !== 'admin') return;
   const st = DATA.students.find(x => x.id === studentId);
@@ -8674,6 +8706,71 @@ function attTermTableHtml(cal, classKey, recMap){
     return `<tr><td class="att-n">${idx+1}</td><td class="att-s">${escapeHtml(s.name)}</td>${cells}<td class="num-cell" style="font-weight:700;">${tt.present}${tt.recorded?` / ${tt.recorded}`:''}</td></tr>`;
   }).join('');
   return `<table class="att-table"><thead><tr><th class="att-n">#</th><th class="att-s">Student</th>${heads}<th>Total</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+/* ---------- Creche feeding tick sheet (feeding only; no attendance, no report sheets) ---------- */
+const crecheState = { cls: '', date: '' };
+function crecheClassesForUser(){
+  if (!DATA) return [];
+  const all = [...new Set(DATA.students.filter(s => (!s.status || s.status === 'active') && noReportClass(s.class)).map(s => s.class))].sort((a,b) => String(a).localeCompare(String(b), undefined, {numeric:true}));
+  if (session.role === 'admin' || session.role === 'proprietor' || session.role === 'cashier') return all;
+  const t = getTeacherObj(); if (!t) return [];
+  const mine = effAllocs(t).filter(a => a.subject === '*').map(a => a.class);
+  const own = all.filter(c => mine.some(m => classesEquivalent(m, c)));
+  if (own.length) return own;
+  return (session.access && session.access.has('crechefeed')) ? all : [];
+}
+function crecheNav(){
+  const b = document.getElementById('nav-crechefeed'); if (!b) return;
+  let ok = false;
+  try{ ok = crecheClassesForUser().length > 0 && (session.role === 'admin' || session.role === 'proprietor' || session.role === 'cashier' || accessAllows('crechefeed')); }catch(e){}
+  if (session.role === 'proprietor') ok = false;
+  b.style.display = ok ? '' : 'none';
+}
+function crecheRoster(){ return attRoster(crecheState.cls); }
+function crecheRec(date, create){
+  const classKey = attClassKey(crecheState.cls), id = attRecId(classKey, date);
+  let rec = (DATA.attendance || []).find(r => r.id === id);
+  if (!rec && create){
+    const now = new Date().toISOString();
+    rec = { id, classKey, date, present: [], absent: crecheRoster().map(s => s.id), feedRate: feedRateFor(crecheState.cls), feedOnly: true, createdAt: now, updatedAt: now };
+    DATA.attendance.push(rec);
+  }
+  return rec;
+}
+function crecheDaysOf(studentId, classKey){ let n = 0; (DATA.attendance || []).forEach(r => { if (r.classKey === classKey && r.feedRate != null && (r.present || []).includes(studentId)) n++; }); return n; }
+function renderCrecheFeed(){
+  const root = document.getElementById('crechefeed-content'); if (!root) return;
+  const classes = crecheClassesForUser();
+  if (!classes.length){ root.innerHTML = '<div class="panel"><p class="hint" style="margin:0;">There is no Creche class with students yet, or this page is not open to you.</p></div>'; return; }
+  if (!crecheState.cls || !classes.includes(crecheState.cls)) crecheState.cls = classes[0];
+  if (!crecheState.date) crecheState.date = todayStr();
+  const date = crecheState.date, rec = crecheRec(date, false), ck = attClassKey(crecheState.cls);
+  const roster = crecheRoster(), present = new Set((rec && rec.present) || []);
+  const ateN = roster.filter(s => present.has(s.id) && !s.noFeeding).length;
+  const rows = roster.map((s, i) => {
+    if (s.noFeeding) return '<tr style="opacity:.55;"><td class="att-n">' + (i+1) + '</td><td class="att-s">' + escapeHtml(s.name) + '</td><td style="text-align:center;" colspan="2"><em>Not on feeding</em></td></tr>';
+    return '<tr><td class="att-n">' + (i+1) + '</td><td class="att-s">' + escapeHtml(s.name) + '</td><td style="text-align:center;"><input type="checkbox" style="width:22px;height:22px;" ' + (present.has(s.id) ? 'checked ' : '') + 'onchange="crecheToggle(\'' + s.id + '\', this.checked)"></td><td class="num-cell">' + crecheDaysOf(s.id, ck) + '</td></tr>';
+  }).join('');
+  root.innerHTML = '<div class="panel"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">'
+    + '<div class="field" style="margin:0;"><label for="cf-class">Class</label><select id="cf-class" onchange="crecheState.cls=this.value;renderCrecheFeed()">' + classes.map(c => '<option value="' + escapeHtml(c) + '"' + (c === crecheState.cls ? ' selected' : '') + '>' + escapeHtml(c) + '</option>').join('') + '</select></div>'
+    + '<div class="field" style="margin:0;"><label for="cf-date">Date</label><input type="date" id="cf-date" value="' + date + '" max="' + todayStr() + '" onchange="crecheState.date=this.value||todayStr();renderCrecheFeed()"></div>'
+    + '<button class="btn btn-sm" onclick="crecheAll(true)">Tick everyone</button><button class="btn btn-sm" onclick="crecheAll(false)">Clear all</button></div>'
+    + '<p class="hint" style="margin:8px 0 0;">' + (rec ? ateN + ' of ' + roster.filter(s => !s.noFeeding).length + ' ate on ' + fmtDate(date) + '. Rate that day: ' + fmtMoney(rec.feedRate || 0) + '.' : 'Nothing recorded for ' + fmtDate(date) + ' yet. Ticking a child starts the day at ' + fmtMoney(feedRateFor(crecheState.cls)) + ' per day.') + ' Changes save by themselves.</p></div>'
+    + '<div class="panel" style="padding:0;overflow:auto;"><table class="att-table"><thead><tr><th class="att-n">#</th><th class="att-s">Child</th><th>Ate</th><th>Days fed</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+}
+function crecheToggle(id, on){
+  if (crecheState.date > todayStr()) return;
+  const rec = crecheRec(crecheState.date, true);
+  attSetStudent(rec, id, on);
+  rec.updatedAt = new Date().toISOString(); rec.markedBy = session.role === 'teacher' ? session.teacherId : session.role;
+  saveData(); renderCrecheFeed();
+}
+function crecheAll(on){
+  if (crecheState.date > todayStr()) return;
+  const rec = crecheRec(crecheState.date, true);
+  crecheRoster().filter(s => !s.noFeeding).forEach(s => attSetStudent(rec, s.id, on));
+  rec.updatedAt = new Date().toISOString(); rec.markedBy = session.role === 'teacher' ? session.teacherId : session.role;
+  saveData(); renderCrecheFeed();
 }
 function attGetOrCreateRec(date){
   const classKey = attClassKey(attState.cls);
@@ -12943,7 +13040,7 @@ const GJ_IC = {
 };
 function gjIcon(name, size){ return '<svg viewBox="0 0 24 24" width="' + (size || 18) + '" height="' + (size || 18) + '" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (GJ_IC[name] || GJ_IC.folder) + '</svg>'; }
 const GJ_NAVIC = { teacherhome:['home','#f97316,#fb923c'], timetable:['clock','#06b6d4,#22d3ee'], planner:['book','#8b5cf6,#a78bfa'], dashboard:['home','#3b82f6,#60a5fa'], overview:['chart','#6366f1,#818cf8'], admission:['userplus','#10b981,#34d399'], students:['users','#0ea5e9,#38bdf8'],
-  payments:['card','#22c55e,#4ade80'], admissionfees:['ticket','#f59e0b,#fbbf24'], feedingfees:['utensils','#ef4444,#f87171'], otherpay:['cash','#8b5cf6,#a78bfa'], messages:['chat','#ec4899,#f472b6'], 'messages-p':['phone','#14b8a6,#2dd4bf'], attendance:['calendar','#8b5cf6,#c084fc'], teacherscores:['pen','#f97316,#fdba74'],
+  payments:['card','#22c55e,#4ade80'], admissionfees:['ticket','#f59e0b,#fbbf24'], feedingfees:['utensils','#ef4444,#f87171'], otherpay:['cash','#8b5cf6,#a78bfa'], crechefeed:['utensils','#f97316,#fb923c'], messages:['chat','#ec4899,#f472b6'], 'messages-p':['phone','#14b8a6,#2dd4bf'], attendance:['calendar','#8b5cf6,#c084fc'], teacherscores:['pen','#f97316,#fdba74'],
   assessments:['clipboard','#06b6d4,#67e8f9'], fees:['cash','#16a34a,#4ade80'], import:['upload','#0ea5e9,#7dd3fc'], backup:['backup','#64748b,#94a3b8'], academic:['trophy','#eab308,#fde047'], summary:['sheet','#6366f1,#a5b4fc'], idcards:['id','#f43f5e,#fb7185'],
   schoolanalytics:['chart','#0ea5e9,#6366f1'], departments:['users','#14b8a6,#22d3ee'], duty:['shield','#f97316,#fb923c'], houses:['trophy','#f59e0b,#ef4444'], leaderboard:['trophy','#eab308,#f97316'], examduty:['clock','#6366f1,#8b5cf6'], teacheraccounts:['key','#a855f7,#c084fc'], staff:['briefcase','#14b8a6,#5eead4'], studentaccess:['shield','#0d9488,#2dd4bf'], settings:['cog','#475569,#94a3b8'] };
 function gjDecorateNav(){
@@ -13379,7 +13476,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.07-b';
+const APP_VERSION = '2026.12.08-b';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
@@ -14667,15 +14764,15 @@ function tpRender(){
 const ACCESS_GROUPS = [
   ['Home', [['dashboard','Dashboard'],['overview','Overview'],['leaderboard','Leaderboard']]],
   ['Students', [['admission','New Admission'],['students','Students list'],['summary','Student Summary'],['import','Import Students'],['idcards','ID Cards'],['studentaccess','Student Access']]],
-  ['Fees', [['payments','Payments'],['admissionfees','Admission Fee'],['feedingfees','Feeding Fee'],['otherpay','Uniform & Other Payments'],['fees','Fee Schedule']]],
+  ['Fees', [['payments','Payments'],['admissionfees','Admission Fee'],['feedingfees','Feeding Fee'],['otherpay','Uniform & Other Payments'],['crechefeed','Creche Feeding'],['fees','Fee Schedule']]],
   ['Attendance & Exams', [['attendance','Attendance (all classes)'],['assessments','Homework & Tests'],['academic','Academic Records'],['schoolanalytics','School Analytics']]],
   ['Employees', [['staff','Staff'],['teacheraccounts','Teacher Accounts'],['timetable','Timetable'],['departments','Departments'],['duty','Duty Roster'],['houses','Houses'],['examduty','Exam Duty'],['planner','Lesson Planner']]],
   ['Messages', [['messages-p','SMS & WhatsApp to parents']]],
   ['School', [['settings','Settings'],['backup','Backup & Restore']]]
 ];
 const ACCESS_SENSITIVE = ['settings','backup','teacheraccounts','fees','staff','studentaccess'];
-const CASHIER_NATIVE = ['dashboard','admission','students','payments','admissionfees','feedingfees','otherpay','summary'];
-const ASSIST_DEFAULT = ['dashboard','overview','admission','students','summary','import','idcards','payments','admissionfees','feedingfees','otherpay','attendance','assessments','academic','timetable','planner','messages-p'];
+const CASHIER_NATIVE = ['dashboard','admission','students','payments','admissionfees','feedingfees','otherpay','crechefeed','summary'];
+const ASSIST_DEFAULT = ['dashboard','overview','admission','students','summary','import','idcards','payments','admissionfees','feedingfees','otherpay','crechefeed','attendance','assessments','academic','timetable','planner','messages-p'];
 const TEACHER_OWN = ['teacherhome','teacherscores','timetable','planner','summary','attendance','assessments','houses','examduty','leaderboard'];
 const ACCESS_PRESETS = {
   none: [],
@@ -14692,6 +14789,7 @@ function accessAllows(name){
   if (session.role === 'cashier' || session.cashierX) return session.access.has(name);
   const isT = !!session.teacherId && (DATA.teachers || []).some(t => t.id === session.teacherId);
   if (isT && TEACHER_OWN.indexOf(name) >= 0) return true;
+  if (name === 'crechefeed' && crecheClassesForUser().length) return true;
   return session.access.has(name);
 }
 function accessHome(){
@@ -14748,6 +14846,7 @@ function accessNavApply(){
   document.querySelectorAll('.nav-item').forEach(el => { const v = el.dataset.view; if (v && !accessAllows(v)) el.style.display = 'none'; });
   { const nm = document.getElementById('nav-messages'); if (nm) nm.style.display = ''; }
   { const ns = document.getElementById('nav-sms'); if (ns) ns.style.display = msgCanParents() ? '' : 'none'; }
+  crecheNav();
   gjNavRefresh();
 }
 /* ---------- the tick-box access editor ---------- */
@@ -14968,7 +15067,7 @@ async function stuInlineLogin(){
 /* ---------- eSkooly-style grouped sidebar with menu search + breadcrumbs ---------- */
 const NAV_GROUPS = [
   { k:'students', t:'Students', ic:'users', c:'#0ea5e9,#38bdf8', v:['admission','students','summary','import','idcards','studentaccess'] },
-  { k:'fees', t:'Fees', ic:'cash', c:'#22c55e,#4ade80', v:['payments','admissionfees','feedingfees','otherpay','fees'] },
+  { k:'fees', t:'Fees', ic:'cash', c:'#22c55e,#4ade80', v:['payments','admissionfees','feedingfees','otherpay','crechefeed','fees'] },
   { k:'exams', t:'Exams & Records', ic:'trophy', c:'#eab308,#fde047', v:['teacherscores','assessments','academic','schoolanalytics'] },
   { k:'emp', t:'Employees', ic:'briefcase', c:'#14b8a6,#5eead4', v:['staff','teacheraccounts','timetable','departments','duty','houses','examduty','planner'] },
   { k:'msg', t:'Messages', ic:'chat', c:'#ec4899,#f472b6', v:['messages','messages-p'] },
