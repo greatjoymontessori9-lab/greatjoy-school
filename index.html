@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.07-a';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.07-b';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -1387,6 +1387,17 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
           <div class="field" style="max-width:220px;"><input type="number" id="feed-rate" min="0" step="0.01"></div>
           <button class="btn btn-solid" onclick="saveFeedingRate()">Save rate</button>
         </div>
+        <div class="panel admin-only">
+          <h3>Special rate for a class</h3>
+          <p class="hint">For a class that pays a different amount per day (for example a discount for JHS 3). Receipts and the class's feeding bill use it. To correct days already taken, also fill in "Change earlier days from".</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;">
+            <div class="field" style="margin:0;"><label for="fcr-class">Class</label><select id="fcr-class"><option value="">Select a class...</option></select></div>
+            <div class="field" style="margin:0;"><label for="fcr-rate">Rate per day</label><input type="number" id="fcr-rate" min="0" step="0.01" style="width:100px;"></div>
+            <div class="field" style="margin:0;"><label for="fcr-from">Change earlier days from (optional)</label><input type="date" id="fcr-from"></div>
+            <button class="btn btn-solid" onclick="feedClassRateSave()">Save class rate</button>
+          </div>
+          <div id="fcr-list"></div>
+        </div>
         <div class="panel">
           <div class="grid-2">
             <div class="field">
@@ -2419,6 +2430,7 @@ function buildSyncMetaPayload(){
     examDuty: DATA.examDuty || null,
     positionList: DATA.positionList || null,
     otherCatalog: DATA.otherCatalog || [],
+    feedingClassRates: DATA.registries.feeding.classRates || {},
     adminProfile: DATA.adminProfile || null,
     uiTheme: DATA.uiTheme || 'classic',
     loginFlyers: Array.isArray(DATA.loginFlyers) ? DATA.loginFlyers.filter(g => String(g.img || '').indexOf('data:') !== 0) : null,   // only pictures already on Drive travel
@@ -2459,6 +2471,7 @@ function applySyncMetaFromServer(serverMeta){
   if (newer('timetableResult') && serverMeta.timetableResult.value && serverMeta.timetableResult.value.grid){ DATA.timetableResult = serverMeta.timetableResult.value; local.timetableResult = serverMeta.timetableResult.updatedAt; }
   if (newer('departments') && serverMeta.departments.value && typeof serverMeta.departments.value === 'object'){ DATA.departments = serverMeta.departments.value; local.departments = serverMeta.departments.updatedAt; }
   if (newer('adminProfile') && serverMeta.adminProfile.value && typeof serverMeta.adminProfile.value === 'object'){ DATA.adminProfile = serverMeta.adminProfile.value; local.adminProfile = serverMeta.adminProfile.updatedAt; }
+  if (newer('feedingClassRates') && serverMeta.feedingClassRates.value && typeof serverMeta.feedingClassRates.value === 'object'){ DATA.registries.feeding.classRates = serverMeta.feedingClassRates.value; local.feedingClassRates = serverMeta.feedingClassRates.updatedAt; }
   if (newer('otherCatalog') && Array.isArray(serverMeta.otherCatalog.value)){ DATA.otherCatalog = serverMeta.otherCatalog.value; local.otherCatalog = serverMeta.otherCatalog.updatedAt; }
   if (newer('positionList') && Array.isArray(serverMeta.positionList.value)){ DATA.positionList = serverMeta.positionList.value; local.positionList = serverMeta.positionList.updatedAt; }
   if (newer('houses') && serverMeta.houses.value && typeof serverMeta.houses.value === 'object'){ houseMergeIn(serverMeta.houses.value); local.houses = serverMeta.houses.updatedAt; }
@@ -3170,7 +3183,7 @@ async function hostedBoot(){
           const r = await hostedCall({ action:'createSchool', schoolName: nm, adminPassword: DATA.auth.adminPassword, cashierPassword: DATA.auth.cashierPassword, logo: DATA.meta.logo || null });
           const now = new Date().toISOString();
           DATA.sync.metaUpdatedAt = DATA.sync.metaUpdatedAt || {};
-        ['feeSchedule','admissionAmount','feedingRate','schoolMeta','academicSettings','promotionPath','customSubjects','idCardSettings','auth','mockList','mockGrading','staff','timetable','timetableResult','uiTheme','sigGallery','loginFlyers','departments','dutyRoster','houses','examDuty','positionList','adminProfile','admins','otherCatalog'].forEach(k => { DATA.sync.metaUpdatedAt[k] = now; });
+        ['feeSchedule','admissionAmount','feedingRate','schoolMeta','academicSettings','promotionPath','customSubjects','idCardSettings','auth','mockList','mockGrading','staff','timetable','timetableResult','uiTheme','sigGallery','loginFlyers','departments','dutyRoster','houses','examDuty','positionList','adminProfile','admins','otherCatalog','feedingClassRates'].forEach(k => { DATA.sync.metaUpdatedAt[k] = now; });
           DATA.sync.pushedHashes = {}; DATA.sync.lastKnownServerIds = {}; DATA.sync.dirty = true;
           saveData();
         }
@@ -8056,7 +8069,7 @@ function feedDaysOpen(studentId){
   FD.id = studentId; FD.edited = false;
   let ov = document.getElementById('fd-ov'); if (ov) ov.remove();
   ov = document.createElement('div'); ov.id = 'fd-ov'; ov.style.cssText = 'position:fixed;inset:0;z-index:9400;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:10px;';
-  const rate = DATA.registries.feeding.rate || 0, start = (document.getElementById('feed-roster-date') || {}).value || todayStr();
+  const rate = feedRateFor(s.class), start = (document.getElementById('feed-roster-date') || {}).value || todayStr();
   ov.innerHTML = '<div style="background:var(--paper,#fff);border-radius:16px;max-width:460px;width:100%;max-height:94vh;overflow:auto;padding:16px 18px;box-shadow:0 20px 60px rgba(0,0,0,.4);">'
     + '<h3 style="margin:0 0 2px;">Feeding by days</h3><p class="hint" style="margin:0 0 10px;"><b>' + escapeHtml(s.name) + '</b> (' + escapeHtml(s.class) + ') · rate ' + fmtMoney(rate) + ' per day</p>'
     + '<div class="grid-2"><div class="field"><label>Number of days</label><input type="number" id="fd-n" min="1" max="60" value="5" oninput="feedDaysCalc()"></div><div class="field"><label>Starting from</label><input type="date" id="fd-start" value="' + escapeHtml(start) + '" onchange="feedDaysCalc()"></div></div>'
@@ -8073,14 +8086,14 @@ function feedDaysCalc(keepTicks){
 }
 function feedDaysSum(){
   if (FD.edited) return; const k = document.querySelectorAll('#fd-list .fd-d:checked').length, a = document.getElementById('fd-amt');
-  if (a) a.value = k ? Math.round(k * (DATA.registries.feeding.rate || 0) * 100) / 100 : '';
+  const sd = DATA.students.find(x => x.id === FD.id); if (a) a.value = k ? Math.round(k * feedRateFor(sd && sd.class) * 100) / 100 : '';
 }
 function feedDaysSave(){
   const days = [...document.querySelectorAll('#fd-list .fd-d:checked')].map(c => c.value), amount = parseFloat((document.getElementById('fd-amt') || {}).value);
   if (!days.length){ toast('Pick at least one day.'); return; }
   if (!(amount > 0)){ toast('Enter the amount paid.'); return; }
   const receipt = String(DATA.nextReceiptNo).padStart(6, '0'); DATA.nextReceiptNo++;
-  const np = { id: uid(), studentId: FD.id, amount, date: (document.getElementById('feed-roster-date') || {}).value || todayStr(), receiptNo: receipt, days, dayRate: DATA.registries.feeding.rate || 0, recordedBy: (session.cashierX ? 'cashier' : session.role), byName: payerName(), timestamp: new Date().toISOString() };
+  const np = { id: uid(), studentId: FD.id, amount, date: (document.getElementById('feed-roster-date') || {}).value || todayStr(), receiptNo: receipt, days, dayRate: feedRateFor((DATA.students.find(x => x.id === FD.id) || {}).class), recordedBy: (session.cashierX ? 'cashier' : session.role), byName: payerName(), timestamp: new Date().toISOString() };
   DATA.registries.feeding.payments.push(np); saveData();
   const ov = document.getElementById('fd-ov'); if (ov) ov.remove();
   try{ renderFeedRoster(); }catch(e){}
@@ -8349,6 +8362,23 @@ function feedingPaid(studentId){
   return DATA.registries.feeding.payments.filter(p=>p.studentId===studentId).reduce((s,p)=>s+p.amount,0);
 }
 function feedingBalance(studentId){ return feedingBilled(studentId) - feedingPaid(studentId); }
+function feedClassRates(){ const f = DATA.registries.feeding; if (!f.classRates || typeof f.classRates !== 'object') f.classRates = {}; return f.classRates; }
+function feedRateFor(cls){ const k = attClassKey(cls), r = feedClassRates()[k]; return (r !== undefined && r !== null && r !== '') ? (+r || 0) : (DATA.registries.feeding.rate || 0); }
+function feedKeyLabel(k){ const st = (DATA.students || []).find(x => attClassKey(x.class) === k); return st ? st.class : k; }
+function feedClassRateSave(){
+  if (session.role !== 'admin') return;
+  const cls = document.getElementById('fcr-class').value, rate = parseFloat(document.getElementById('fcr-rate').value), from = document.getElementById('fcr-from').value;
+  if (!cls){ toast('Choose the class.'); return; } if (isNaN(rate) || rate < 0){ toast('Type the daily rate for that class.'); return; }
+  const key = attClassKey(cls); feedClassRates()[key] = rate; markMetaDirty('feedingClassRates');
+  let n = 0;
+  if (from){ const now = new Date().toISOString(); (DATA.attendance || []).forEach(r => { if (r.classKey === key && r.feedRate != null && String(r.date) >= from && +r.feedRate !== rate){ r.feedRate = rate; r.updatedAt = now; n++; } }); }
+  saveData(); renderFeedingFeesView(); toast(cls + ' now pays ' + fmtMoney(rate) + ' a day' + (from ? (n ? '; ' + n + ' earlier day' + (n === 1 ? '' : 's') + ' changed.' : '; no earlier days needed changing.') : ' from the next register.'));
+}
+function feedClassRateRemove(key){ if (session.role !== 'admin') return; if (!confirm('Go back to the normal rate for this class? Days already taken keep the rate they were billed at.')) return; delete feedClassRates()[key]; markMetaDirty('feedingClassRates'); saveData(); renderFeedingFeesView(); }
+function feedClassRatesHtml(){
+  const cr = feedClassRates(), keys = Object.keys(cr);
+  return keys.length ? '<table><thead><tr><th>Class</th><th>Rate per day</th><th></th></tr></thead><tbody>' + keys.map(k => '<tr><td>' + escapeHtml(feedKeyLabel(k)) + '</td><td class="num-cell">' + fmtMoney(cr[k]) + '</td><td><button class="btn btn-sm btn-danger" onclick="feedClassRateRemove(\'' + k.replace(/'/g, "\\'") + '\')">Remove</button></td></tr>').join('') + '</tbody></table>' : '<p class="hint" style="margin:0;">No special rates. Every class pays the rate above.</p>';
+}
 function saveFeedingRate(){
   DATA.registries.feeding.rate = parseFloat(document.getElementById('feed-rate').value) || 0;
   markMetaDirty('feedingRate');
@@ -8359,8 +8389,10 @@ function saveFeedingRate(){
 function renderFeedingFeesView(){
   document.getElementById('feed-rate').value = DATA.registries.feeding.rate || 0;
   if (!document.getElementById('feed-roster-date').value) document.getElementById('feed-roster-date').valueAsDate = new Date();
-  populateClassSelect('feed-roster-class');
-  document.getElementById('feed-roster-rate-hint').textContent = `Current rate: ${fmtMoney(DATA.registries.feeding.rate||0)} per day.`;
+  populateClassSelect('feed-roster-class'); populateClassSelect('fcr-class');
+  { const l = document.getElementById('fcr-list'); if (l) l.innerHTML = feedClassRatesHtml(); }
+  { const rc = document.getElementById('feed-roster-class').value, cr = feedClassRates(), extra = Object.keys(cr).length ? ' Special: ' + Object.keys(cr).map(k => feedKeyLabel(k) + ' ' + fmtMoney(cr[k])).join(', ') + '.' : '';
+    document.getElementById('feed-roster-rate-hint').textContent = `Current rate: ${fmtMoney(DATA.registries.feeding.rate||0)} per day.` + extra; }
   renderFeedRoster();
 }
 function renderFeedRoster(){
@@ -8397,7 +8429,7 @@ function renderFeedRoster(){
         <button class="btn btn-sm" title="This child does not pay feeding fee" onclick="setNoFeeding('${s.id}', true)">Not on feeding</button></div></td>` : ''}
     </tr>`;
   }).join('');
-  const rate = DATA.registries.feeding.rate || 0;
+  const rate = feedRateFor(cls);
   const exRows = excluded.map(s => `<tr><td>${escapeHtml(s.name)}</td><td class="num-cell">${feedingPresentDays(s.id)}</td><td class="num-cell">${fmtMoney(feedingPaid(s.id))}</td>
       <td>${isAdmin ? `<button class="btn btn-sm" onclick="setNoFeeding('${s.id}', false)">Put back on feeding</button>` : ''}</td></tr>`).join('');
   wrap.innerHTML = (rate ? '' : '<div class="gate-error" style="margin-bottom:10px;">The per-day rate is 0, so days taken from now on would be billed GH₵0. Set the rate first.</div>') +
@@ -8422,7 +8454,7 @@ function feedRosterBillDays(studentId){
   if (session.role !== 'admin') return;
   if (!days){ toast('Enter a number of days (use a minus sign to take days off).'); return; }
   const date = document.getElementById('feed-roster-date').value || todayStr();
-  const rate = DATA.registries.feeding.rate || 0;
+  const rate = feedRateFor((DATA.students.find(x=>x.id===studentId)||{}).class);
   DATA.registries.feeding.billingEntries.push({id:uid(), studentId, days, rate, date, addedBy: session.role, createdAt: new Date().toISOString()});
   saveData();
   const s = DATA.students.find(x=>x.id===studentId);
@@ -8649,7 +8681,7 @@ function attGetOrCreateRec(date){
   let rec = (DATA.attendance || []).find(r => r.id === id);
   if (!rec){
     const now = new Date().toISOString();
-    rec = { id, classKey, date, present: [], absent: attRoster(attState.cls).map(s => s.id), feedRate: DATA.registries.feeding.rate || 0, createdAt: now, updatedAt: now };
+    rec = { id, classKey, date, present: [], absent: attRoster(attState.cls).map(s => s.id), feedRate: feedRateFor(attState.cls), createdAt: now, updatedAt: now };
     DATA.attendance.push(rec);
   }
   return rec;
@@ -13347,7 +13379,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.07-a';
+const APP_VERSION = '2026.12.07-b';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
