@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.09-c';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.09-e';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -7109,8 +7109,9 @@ function renderMockScoreTable(ac, subject, cls){
         <h3>${escapeHtml(subject)} — ${escapeHtml(cls)} · Mock scores</h3>
         <p class="hint">Each mock is out of 100. Leave a box empty until the student has written that mock. Total and aggregate are worked out on each student's mock report card.</p>
       </div>
-      <div style="overflow-x:auto;"><table class="stk-table"><thead><tr><th class="stk-s">Student</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+      <div style="overflow-x:auto;"><table class="stk-table"><thead><tr><th class="stk-s">Student</th>${head}</tr><tr><th class="stk-s" style="font-weight:600;">Same mark for all</th>${mocks.map(m => '<th style="text-align:center;"><input type="number" min="0" max="100" step="0.5" inputmode="decimal" id="tsfm-' + escapeHtml(m.id) + '" placeholder="all" style="width:62px;padding:5px;border:1px solid var(--line);"><br><button type="button" class="btn btn-sm" style="margin-top:4px;" onclick="tsFillMock(\'' + escapeHtml(m.id) + '\')">Fill all</button></th>').join('')}</tr></thead><tbody>${rows}</tbody></table></div>
       <div style="padding:0 18px 16px;">
+        <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin:10px 0 0;"><input type="checkbox" id="tsf-empty"> Only fill the empty boxes (keep marks already typed)</label>
         <button class="btn btn-solid" style="margin-top:14px;" onclick="saveTeacherMockScores()">Save mock scores</button>
         <p class="hint" id="teacherscores-feedback"></p>
       </div>
@@ -7446,15 +7447,48 @@ function renderTeacherScoreTable(){
       <div style="padding:18px 18px 0;">
       <h3>${escapeHtml(subject)} — ${escapeHtml(cls)}</h3>
       <p class="hint">Class Work (20) + Home Work (20) + Class Test 1 (30) + Class Test 2 (30) = Class Assessment (scaled to 50). Exam (100) is scaled to 50. Total = 100.</p>
+      <p class="hint" style="margin:0 0 6px;"><b>Same mark for the whole class:</b> type one mark in the box under a column and press <b>Fill all</b>. Every child gets that mark, which you can still change one by one.</p>
+      <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin:0 0 8px;"><input type="checkbox" id="tsf-empty"> Only fill the empty boxes (keep marks already typed)</label>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px;"><button type="button" class="btn btn-sm" onclick="acRecTeacher('print')">Print blank recording sheet</button><button type="button" class="btn btn-sm" onclick="acRecTeacher('csv')">Blank sheet (CSV)</button></div>
       </div>
-      <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;"><table class="stk-table"><thead><tr><th class="stk-s">Student</th><th>Class Work<br>(20)</th><th>Home Work<br>(20)</th><th>Class Test 1<br>(30)</th><th>Class Test 2<br>(30)</th><th>Exam<br>(100)</th><th>Total<br>(100)</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;"><table class="stk-table"><thead><tr><th class="stk-s">Student</th><th>Class Work<br>(20)</th><th>Home Work<br>(20)</th><th>Class Test 1<br>(30)</th><th>Class Test 2<br>(30)</th><th>Exam<br>(100)</th><th>Total<br>(100)</th></tr>${tsFillRow()}</thead><tbody>${rows}</tbody></table></div>
       <div style="padding:0 18px 16px;">
       <button class="btn btn-solid" style="margin-top:14px;" onclick="saveTeacherScores()">Save scores</button>
       <p class="hint" id="teacherscores-feedback"></p>
       </div>
     </div>`;
   if (isMk) document.getElementById('teacherscores-content').insertAdjacentHTML('afterbegin', teacherModeBar('term'));
+}
+const TSF_COLS = { cw: ['Class Work', 20], hw: ['Home Work', 20], ct1: ['Class Test 1', 30], ct2: ['Class Test 2', 30], exam: ['Exam', 100] };
+function tsFillRow(){
+  return '<tr class="tsf-row"><th class="stk-s" style="font-weight:600;">Same mark for all</th>' + Object.keys(TSF_COLS).map(k => '<th><input type="number" min="0" max="' + TSF_COLS[k][1] + '" step="0.5" inputmode="decimal" id="tsf-' + k + '" placeholder="all" style="width:' + (k === 'exam' ? 70 : 62) + 'px;padding:5px;border:1px solid var(--line);"><br><button type="button" class="btn btn-sm" style="margin-top:4px;" onclick="tsFillAll(\'' + k + '\')">Fill all</button></th>').join('') + '<th></th></tr>';
+}
+function tsFillAll(col){
+  const def = TSF_COLS[col], box = document.getElementById('tsf-' + col); if (!def || !box) return;
+  let v = parseFloat(box.value); if (isNaN(v)){ toast('Type the mark first, then press Fill all.'); box.focus(); return; }
+  v = Math.max(0, Math.min(def[1], v));
+  const onlyEmpty = !!(document.getElementById('tsf-empty') || {}).checked;
+  const ins = [...document.querySelectorAll('#teacherscores-content input[id^="tsc-' + col + '-"]')];
+  if (!ins.length) return;
+  const targets = ins.filter(i => !onlyEmpty || i.value === ''), overwrite = targets.filter(i => i.value !== '' && parseFloat(i.value) !== v).length;
+  if (!targets.length){ toast('Every box already has a mark.'); return; }
+  if (overwrite && !confirm('Give all ' + targets.length + ' students ' + def[0] + ' = ' + v + '?\n\nThis replaces ' + overwrite + ' mark(s) already typed.')) return;
+  targets.forEach(i => { i.value = v; updateTeacherRowTotal(i.id.replace('tsc-' + col + '-', '')); });
+  clearTimeout(window._scoreAutoTimer);
+  saveTeacherScores(true);
+  toast(def[0] + ' = ' + v + ' for ' + targets.length + ' students. Saved.');
+}
+function tsFillMock(mid){
+  const box = document.getElementById('tsfm-' + mid); if (!box) return;
+  let v = parseFloat(box.value); if (isNaN(v)){ toast('Type the mark first, then press Fill all.'); box.focus(); return; }
+  v = Math.max(0, Math.min(100, v));
+  const onlyEmpty = !!(document.getElementById('tsf-empty') || {}).checked;
+  const ins = [...document.querySelectorAll('#teacherscores-content input[data-mock]')].filter(i => i.dataset.mock === mid);
+  const targets = ins.filter(i => !onlyEmpty || i.value === ''), overwrite = targets.filter(i => i.value !== '' && parseFloat(i.value) !== v).length;
+  if (!targets.length){ toast('Every box already has a mark.'); return; }
+  if (overwrite && !confirm('Give all ' + targets.length + ' students ' + v + ' for this mock?\n\nThis replaces ' + overwrite + ' mark(s) already typed.')) return;
+  targets.forEach(i => { i.value = v; });
+  saveTeacherMockScores();
 }
 function caComponentsToScaled(cw, hw, ct1, ct2, examRaw){
   // class work 20% + home work 20% + class test 1 30% + class test 2 30% = 100, then scaled to 50
@@ -13478,7 +13512,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.09-c';
+const APP_VERSION = '2026.12.09-e';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
@@ -16107,8 +16141,7 @@ function exLevelRows(level){
       groups.forEach(g => {
         const by = {}; g.list.forEach(c => { if (o.papers[c]){ (by[o.papers[c]] = by[o.papers[c]] || []).push(c); } });
         const keys = Object.keys(by); if (!keys.length) return;
-        const subj = keys.length === 1 ? keys[0].toUpperCase() : keys.map(k => k.toUpperCase() + ' (' + by[k].map(short).join(', ') + ')').join(' / ');
-        parts.push({ subj, time: g.time });
+        keys.forEach(k => parts.push({ subj: k.toUpperCase(), cls: by[k].join(' & '), time: g.time }));
       });
     });
     if (parts.length) rows.push({ date: exDateLine(d.date), parts });
@@ -16119,10 +16152,10 @@ function exPrintTimetable(level){
   const rows = exLevelRows(level), title = level === 'jhs' ? 'JHS' : 'UPPER PRIMARY';
   if (!rows.length){ toast('No ' + (level === 'jhs' ? 'JHS' : 'Upper Primary') + ' papers have been entered yet.'); return; }
   const set = (DATA.academic && DATA.academic.settings) || {}, vac = set.vacationDate;
-  let body = rows.map(r => r.parts.map((p, i) => '<tr>' + (i ? '' : '<td class="d" rowspan="' + r.parts.length + '">' + escapeHtml(r.date) + '</td>') + '<td class="s">' + escapeHtml(p.subj) + '</td><td class="t">' + escapeHtml(p.time) + '</td></tr>').join('')).join('');
-  if (vac){ const vd = String(vac).slice(0, 10); if (/^\d{4}-\d{2}-\d{2}$/.test(vd)) body += '<tr><td class="d">' + escapeHtml(exDateLine(vd)) + '</td><td class="s">VACATION</td><td class="t">7:00AM - 12:00PM</td></tr>'; }
+  let body = rows.map(r => r.parts.map((p, i) => '<tr>' + (i ? '' : '<td class="d" rowspan="' + r.parts.length + '">' + escapeHtml(r.date) + '</td>') + '<td class="s">' + escapeHtml(p.subj) + '</td><td class="c">' + escapeHtml(p.cls || '') + '</td><td class="t">' + escapeHtml(p.time) + '</td></tr>').join('')).join('');
+  if (vac){ const vd = String(vac).slice(0, 10); if (/^\d{4}-\d{2}-\d{2}$/.test(vd)) body += '<tr><td class="d">' + escapeHtml(exDateLine(vd)) + '</td><td class="s">VACATION</td><td class="c"></td><td class="t">7:00AM - 12:00PM</td></tr>'; }
   const win = window.open('', '_blank'); if (!win){ toast('Allow pop-ups to print.'); return; }
-  win.document.write('<html><head><title>Examination Time Table - ' + title + '</title><style>@page{size:A4 portrait;margin:16mm}body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:0;padding:24px}.sch{text-align:center;font-weight:800;font-size:18px;letter-spacing:.5px}.sub{text-align:center;font-size:12px;margin-top:2px}h1{font-size:19px;text-align:center;margin:18px 0 2px;text-decoration:underline}h2{font-size:17px;text-align:center;margin:0 0 12px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #444;padding:11px 12px;font-size:15px;text-align:left;vertical-align:middle}th{font-weight:700}td.d{width:30%}td.s{font-weight:700}</style></head><body><div class="sch">' + escapeHtml(((DATA.meta && DATA.meta.schoolName) || '').toUpperCase()) + '</div><div class="sub">' + escapeHtml([set.term, set.year].filter(Boolean).join(' · ')) + '</div><h1>Examination Time Table</h1><h2>' + title + '</h2><table><thead><tr><th>DATE</th><th>SUBJECT</th><th>DURATION</th></tr></thead><tbody>' + body + '</tbody></table></body></html>');
+  win.document.write('<html><head><title>Examination Time Table - ' + title + '</title><style>@page{size:A4 portrait;margin:16mm}body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:0;padding:24px}.sch{text-align:center;font-weight:800;font-size:18px;letter-spacing:.5px}.sub{text-align:center;font-size:12px;margin-top:2px}h1{font-size:19px;text-align:center;margin:18px 0 2px;text-decoration:underline}h2{font-size:17px;text-align:center;margin:0 0 12px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #444;padding:11px 12px;font-size:15px;text-align:left;vertical-align:middle}th{font-weight:700}td.d{width:24%}td.s{font-weight:700}td.c{font-weight:600}</style></head><body><div class="sch">' + escapeHtml(((DATA.meta && DATA.meta.schoolName) || '').toUpperCase()) + '</div><div class="sub">' + escapeHtml([set.term, set.year].filter(Boolean).join(' · ')) + '</div><h1>Examination Time Table</h1><h2>' + title + '</h2><table><thead><tr><th>DATE</th><th>SUBJECT</th><th>CLASS</th><th>DURATION</th></tr></thead><tbody>' + body + '</tbody></table></body></html>');
   win.document.close(); win.focus(); setTimeout(() => win.print(), 350);
 }
 function exPer(n){ exR().per = Math.max(1, Math.min(2, +n || 1)); exSave(); renderExamDuty(); }
