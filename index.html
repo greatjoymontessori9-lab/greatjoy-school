@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.09-e';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.09-f';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -7111,7 +7111,8 @@ function renderMockScoreTable(ac, subject, cls){
       </div>
       <div style="overflow-x:auto;"><table class="stk-table"><thead><tr><th class="stk-s">Student</th>${head}</tr><tr><th class="stk-s" style="font-weight:600;">Same mark for all</th>${mocks.map(m => '<th style="text-align:center;"><input type="number" min="0" max="100" step="0.5" inputmode="decimal" id="tsfm-' + escapeHtml(m.id) + '" placeholder="all" style="width:62px;padding:5px;border:1px solid var(--line);"><br><button type="button" class="btn btn-sm" style="margin-top:4px;" onclick="tsFillMock(\'' + escapeHtml(m.id) + '\')">Fill all</button></th>').join('')}</tr></thead><tbody>${rows}</tbody></table></div>
       <div style="padding:0 18px 16px;">
-        <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin:10px 0 0;"><input type="checkbox" id="tsf-empty"> Only fill the empty boxes (keep marks already typed)</label>
+        <label style="display:flex;gap:6px;align-items:flex-start;font-size:13px;margin:10px 0 6px;"><input type="checkbox" id="tsf-empty" style="margin-top:3px;"> <span><b>Ticked:</b> fill only the empty or 0 boxes and leave other marks alone.<br><b>Not ticked:</b> the mark is <b>added</b> to what is already there (40 + 10 = 50, 0 + 10 = 10).</span></label>
+        <button type="button" class="btn btn-sm" onclick="tsUndo()">&#8630; Undo last fill</button>
         <button class="btn btn-solid" style="margin-top:14px;" onclick="saveTeacherMockScores()">Save mock scores</button>
         <p class="hint" id="teacherscores-feedback"></p>
       </div>
@@ -7447,8 +7448,9 @@ function renderTeacherScoreTable(){
       <div style="padding:18px 18px 0;">
       <h3>${escapeHtml(subject)} — ${escapeHtml(cls)}</h3>
       <p class="hint">Class Work (20) + Home Work (20) + Class Test 1 (30) + Class Test 2 (30) = Class Assessment (scaled to 50). Exam (100) is scaled to 50. Total = 100.</p>
-      <p class="hint" style="margin:0 0 6px;"><b>Same mark for the whole class:</b> type one mark in the box under a column and press <b>Fill all</b>. Every child gets that mark, which you can still change one by one.</p>
-      <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin:0 0 8px;"><input type="checkbox" id="tsf-empty"> Only fill the empty boxes (keep marks already typed)</label>
+      <p class="hint" style="margin:0 0 6px;"><b>Same mark for the whole class:</b> type one mark in the box under a column and press <b>Fill all</b>. The mark is added to each child's mark, and you can still change any child by hand. Made a mistake? Press <b>Undo last fill</b>.</p>
+      <label style="display:flex;gap:6px;align-items:flex-start;font-size:13px;margin:0 0 6px;"><input type="checkbox" id="tsf-empty" style="margin-top:3px;"> <span><b>Ticked:</b> fill only the empty or 0 boxes and leave other marks alone.<br><b>Not ticked:</b> the mark is <b>added</b> to what is already there (7 + 9 = 16, 0 + 9 = 9).</span></label>
+      <div style="margin:0 0 10px;"><button type="button" class="btn btn-sm" onclick="tsUndo()">&#8630; Undo last fill</button></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px;"><button type="button" class="btn btn-sm" onclick="acRecTeacher('print')">Print blank recording sheet</button><button type="button" class="btn btn-sm" onclick="acRecTeacher('csv')">Blank sheet (CSV)</button></div>
       </div>
       <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;"><table class="stk-table"><thead><tr><th class="stk-s">Student</th><th>Class Work<br>(20)</th><th>Home Work<br>(20)</th><th>Class Test 1<br>(30)</th><th>Class Test 2<br>(30)</th><th>Exam<br>(100)</th><th>Total<br>(100)</th></tr>${tsFillRow()}</thead><tbody>${rows}</tbody></table></div>
@@ -7463,32 +7465,51 @@ const TSF_COLS = { cw: ['Class Work', 20], hw: ['Home Work', 20], ct1: ['Class T
 function tsFillRow(){
   return '<tr class="tsf-row"><th class="stk-s" style="font-weight:600;">Same mark for all</th>' + Object.keys(TSF_COLS).map(k => '<th><input type="number" min="0" max="' + TSF_COLS[k][1] + '" step="0.5" inputmode="decimal" id="tsf-' + k + '" placeholder="all" style="width:' + (k === 'exam' ? 70 : 62) + 'px;padding:5px;border:1px solid var(--line);"><br><button type="button" class="btn btn-sm" style="margin-top:4px;" onclick="tsFillAll(\'' + k + '\')">Fill all</button></th>').join('') + '<th></th></tr>';
 }
+/* "Fill all": a mark is ADDED to each child's mark (7 + 9 = 16, 0 + 9 = 9), or, with the tick, only empty/0 boxes are filled. Always capped at the box maximum. Undo puts back the last saved marks. */
+const TS_UNDO = [];
+function tsBlank(v){ return v === '' || v == null || isNaN(parseFloat(v)) || parseFloat(v) === 0; }
+function tsSnapshot(mock){
+  const { level, class: cls, subject } = teacherScoresState, ac = DATA.academic.classes[level + '|' + cls]; if (!ac) return;
+  const data = {}; ac.students.forEach(st => { const src = mock ? (st.mockScores && st.mockScores[subject]) : st.scores[subject]; data[st.id] = src ? JSON.stringify(src) : null; });
+  TS_UNDO.push({ key: level + '|' + cls + '|' + subject, mock: !!mock, data }); if (TS_UNDO.length > 12) TS_UNDO.shift();
+}
+function tsUndo(){
+  const { level, class: cls, subject } = teacherScoresState, key = level + '|' + cls + '|' + subject;
+  let i = TS_UNDO.length - 1; while (i >= 0 && TS_UNDO[i].key !== key) i--;
+  if (i < 0){ toast('Nothing to undo for this class and subject.'); return; }
+  const snap = TS_UNDO.splice(i, 1)[0], ac = DATA.academic.classes[level + '|' + cls]; if (!ac) return;
+  clearTimeout(window._scoreAutoTimer);
+  ac.students.forEach(st => {
+    if (!(st.id in snap.data)) return;
+    const v = snap.data[st.id];
+    if (snap.mock){ st.mockScores = st.mockScores || {}; if (v) st.mockScores[subject] = JSON.parse(v); else delete st.mockScores[subject]; }
+    else { if (v) st.scores[subject] = JSON.parse(v); else delete st.scores[subject]; }
+  });
+  saveData(); renderTeacherScoreTable(); toast('Undone. The last saved marks are back.');
+}
 function tsFillAll(col){
   const def = TSF_COLS[col], box = document.getElementById('tsf-' + col); if (!def || !box) return;
-  let v = parseFloat(box.value); if (isNaN(v)){ toast('Type the mark first, then press Fill all.'); box.focus(); return; }
-  v = Math.max(0, Math.min(def[1], v));
-  const onlyEmpty = !!(document.getElementById('tsf-empty') || {}).checked;
-  const ins = [...document.querySelectorAll('#teacherscores-content input[id^="tsc-' + col + '-"]')];
-  if (!ins.length) return;
-  const targets = ins.filter(i => !onlyEmpty || i.value === ''), overwrite = targets.filter(i => i.value !== '' && parseFloat(i.value) !== v).length;
-  if (!targets.length){ toast('Every box already has a mark.'); return; }
-  if (overwrite && !confirm('Give all ' + targets.length + ' students ' + def[0] + ' = ' + v + '?\n\nThis replaces ' + overwrite + ' mark(s) already typed.')) return;
-  targets.forEach(i => { i.value = v; updateTeacherRowTotal(i.id.replace('tsc-' + col + '-', '')); });
-  clearTimeout(window._scoreAutoTimer);
-  saveTeacherScores(true);
-  toast(def[0] + ' = ' + v + ' for ' + targets.length + ' students. Saved.');
+  const v = parseFloat(box.value); if (isNaN(v) || v <= 0){ toast('Type the mark first, then press Fill all.'); box.focus(); return; }
+  const onlyEmpty = !!(document.getElementById('tsf-empty') || {}).checked, mx = def[1];
+  const ins = [...document.querySelectorAll('#teacherscores-content input[id^="tsc-' + col + '-"]')]; if (!ins.length) return;
+  const targets = ins.filter(i => !onlyEmpty || tsBlank(i.value)); if (!targets.length){ toast('Every box already has a mark.'); return; }
+  saveTeacherScores(true); tsSnapshot(false);
+  let capped = 0;
+  targets.forEach(i => { const cur = tsBlank(i.value) ? 0 : parseFloat(i.value); let nv = onlyEmpty ? v : cur + v; if (nv > mx){ nv = mx; capped++; } i.value = Math.round(nv * 100) / 100; updateTeacherRowTotal(i.id.replace('tsc-' + col + '-', '')); });
+  clearTimeout(window._scoreAutoTimer); saveTeacherScores(true);
+  toast(def[0] + (onlyEmpty ? ' = ' : ' + ') + v + ' for ' + targets.length + ' students. Saved.' + (capped ? ' ' + capped + ' stopped at the maximum (' + mx + ').' : '') + ' Wrong? Press Undo last fill.');
 }
 function tsFillMock(mid){
   const box = document.getElementById('tsfm-' + mid); if (!box) return;
-  let v = parseFloat(box.value); if (isNaN(v)){ toast('Type the mark first, then press Fill all.'); box.focus(); return; }
-  v = Math.max(0, Math.min(100, v));
+  const v = parseFloat(box.value); if (isNaN(v) || v <= 0){ toast('Type the mark first, then press Fill all.'); box.focus(); return; }
   const onlyEmpty = !!(document.getElementById('tsf-empty') || {}).checked;
   const ins = [...document.querySelectorAll('#teacherscores-content input[data-mock]')].filter(i => i.dataset.mock === mid);
-  const targets = ins.filter(i => !onlyEmpty || i.value === ''), overwrite = targets.filter(i => i.value !== '' && parseFloat(i.value) !== v).length;
-  if (!targets.length){ toast('Every box already has a mark.'); return; }
-  if (overwrite && !confirm('Give all ' + targets.length + ' students ' + v + ' for this mock?\n\nThis replaces ' + overwrite + ' mark(s) already typed.')) return;
-  targets.forEach(i => { i.value = v; });
+  const targets = ins.filter(i => !onlyEmpty || tsBlank(i.value)); if (!targets.length){ toast('Every box already has a mark.'); return; }
+  saveTeacherMockScores(); tsSnapshot(true);
+  let capped = 0;
+  targets.forEach(i => { const cur = tsBlank(i.value) ? 0 : parseFloat(i.value); let nv = onlyEmpty ? v : cur + v; if (nv > 100){ nv = 100; capped++; } i.value = Math.round(nv * 100) / 100; });
   saveTeacherMockScores();
+  toast('Mock ' + (onlyEmpty ? '= ' : '+ ') + v + ' for ' + targets.length + ' students. Saved.' + (capped ? ' ' + capped + ' stopped at 100.' : '') + ' Wrong? Press Undo last fill.');
 }
 function caComponentsToScaled(cw, hw, ct1, ct2, examRaw){
   // class work 20% + home work 20% + class test 1 30% + class test 2 30% = 100, then scaled to 50
@@ -13512,7 +13533,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.09-e';
+const APP_VERSION = '2026.12.09-f';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
