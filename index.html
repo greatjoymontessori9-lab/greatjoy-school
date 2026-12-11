@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.11-c';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.11-d';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -10224,7 +10224,10 @@ function buildIdCardHtml(s, ov){
   const expText = (!ov.role && cfg.showExpiry !== false) ? idExpiryFor(s.class, cfg) : '';
   const expiryRow = expText ? `<div class="idcard-detail-row"><span class="idcard-icon">${idCardSvgIcon('cal')}</span> Expires ${escapeHtml(expText)}</div>` : '';
   const motto = escapeHtml((DATA.meta.motto || 'EXCELLENCE IN EDUCATION').toUpperCase());
-  const houseHtml = houseBadgeHtml(ov.hkey !== undefined ? ov.hkey : (ov.role ? '' : 's:' + (s.id || '')));
+  const houseKey = ov.hkey !== undefined ? ov.hkey : (ov.role ? '' : 's:' + (s.id || ''));
+  const houseHtml = houseBadgeHtml(houseKey);
+  const hInfo = houseInfo(houseOf(houseKey));
+  const waveStyle = hInfo ? ` style="--idc-accent:${hInfo.c};"` : '';
   const outer = inner => `
     <div class="idcard-outer" style="width:${layout.mmW}mm;height:${layout.mmH}mm;${idCardVars(cfg)}">
       <div class="idcard ${inner.cls}" style="width:${layout.pxW}px;height:${layout.pxH}px;transform:scale(${layout.scale.toFixed(4)});">${inner.html}</div></div>`;
@@ -10253,7 +10256,7 @@ function buildIdCardHtml(s, ov){
           ${extraRows}
         </div>
       </div>
-      <div class="idcard-wave"></div>
+      <div class="idcard-wave"${waveStyle}></div>
       ${footer}${houseHtml}` });
   }
   const bg = design === 'centered' || design === 'diagonal' || design === 'minimal' ? '<div class="ix-bg"></div>' : '';
@@ -13646,7 +13649,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.11-c';
+const APP_VERSION = '2026.12.11-d';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
