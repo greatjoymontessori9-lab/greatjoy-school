@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.09-f';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.11-a';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -620,6 +620,12 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
   .idcard-header{background:var(--idc-header);padding:12px 8px 10px;text-align:center;position:relative;z-index:1;flex-shrink:0;}
   .idcard-school1{color:var(--idc-on-header);font-weight:900;font-size:22px;line-height:1.05;letter-spacing:.02em;}
   .idcard-school2{color:var(--idc-on-header);font-weight:800;font-size:12.5px;line-height:1.15;margin-top:2px;}
+  /* staff cards: STAFF ID centred in the header, the school name smaller and right-aligned */
+  .idcard-staffhead{padding-bottom:8px;}
+  .idcard-staffhead .idcard-school1{font-size:25px;letter-spacing:.08em;text-align:center;}
+  .idcard-schoolr{color:var(--idc-on-header);font-weight:800;font-size:9.5px;line-height:1.1;text-align:right;margin-top:6px;padding-right:6px;letter-spacing:.03em;}
+  .ix .ix-staffhead .ix-s1{text-align:center;letter-spacing:.08em;}
+  .ix .ix-schoolr{font-weight:800;font-size:8.5px;line-height:1.1;text-align:right;margin-top:4px;letter-spacing:.02em;padding-right:10px;box-sizing:border-box;}
   .idcard-body{display:flex;align-items:center;padding:16px 10px 4px;gap:10px;position:relative;z-index:1;flex:1;}
   .idcard-photo-box{width:92px;height:112px;border:2px solid var(--idc-accent);border-radius:10px;overflow:hidden;background:#f7f7f7;flex-shrink:0;}
   .idcard-photo-box img{width:100%;height:100%;object-fit:cover;}
@@ -10188,10 +10194,13 @@ function buildIdCardHtml(s, ov){
     const footer = cfg.showMotto ? `<div class="idcard-footer">${motto}</div>` : '';
     return outer({ cls:'idd-classic ' + (land ? 'idc-land' : 'idc-port'), html: `
       ${watermark}
-      <div class="idcard-header">
+      ${ov.role ? `<div class="idcard-header idcard-staffhead">
+        <div class="idcard-school1">STAFF ID</div>
+        <div class="idcard-schoolr">${escapeHtml(line1 + (line2 ? ' ' + line2 : ''))}</div>
+      </div>` : `<div class="idcard-header">
         <div class="idcard-school1">${escapeHtml(line1)}</div>
         ${line2 ? `<div class="idcard-school2">${escapeHtml(line2)}</div>` : ''}
-      </div>
+      </div>`}
       <div class="idcard-body">
         <div class="idcard-photo-box">${photo}</div>
         <div class="idcard-right">
@@ -10211,7 +10220,7 @@ function buildIdCardHtml(s, ov){
   const bg = design === 'centered' || design === 'diagonal' || design === 'minimal' ? '<div class="ix-bg"></div>' : '';
   return outer({ cls:`ix idd-${design} ` + (land ? 'idc-land' : 'idc-port'), html: `
     ${watermark}${bg}
-    <div class="ix-head"><div class="ix-s1">${escapeHtml(line1)}</div>${line2 ? `<div class="ix-s2">${escapeHtml(line2)}</div>` : ''}</div>
+    ${ov.role ? `<div class="ix-head ix-staffhead"><div class="ix-s1">STAFF ID</div><div class="ix-schoolr">${escapeHtml(line1 + (line2 ? ' ' + line2 : ''))}</div></div>` : `<div class="ix-head"><div class="ix-s1">${escapeHtml(line1)}</div>${line2 ? `<div class="ix-s2">${escapeHtml(line2)}</div>` : ''}</div>`}
     <div class="ix-photo">${photo}</div>
     <div class="ix-info">
       <div class="ix-plate"><div class="ix-name">${escapeHtml(s.name.toUpperCase())}</div><div class="ix-role">${escapeHtml(role)}</div></div>
@@ -13533,7 +13542,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.09-f';
+const APP_VERSION = '2026.12.11-a';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
