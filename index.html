@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.11-a';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.11-c';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -555,6 +555,15 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
   @media (max-width:520px){ .mc{padding:12px 12px;min-height:0;display:block;} .mc-school{font-size:17px;} .mc-info td,.mc-rem td{font-size:12px;} .mc-table td{font-size:12px;} .mc-logo,.mc-photo{width:54px;height:54px;} }
 
   /* ---------- Styled report card (matches school's real printed layout) ---------- */
+  /* festive mode: decorations sit behind the report card content (empty space only), mascots + greeting in the bottom strip */
+  .rc2-festive{isolation:isolate;padding-bottom:42px !important;}
+  .rc2-fest{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  .rc2-fest .fi{position:absolute;opacity:.5;}
+  .rc2-fest .fi svg{display:block;width:100%;height:100%;}
+  .rc2-fest-top{position:absolute;left:0;right:0;top:0;height:14px;}
+  .rc2-fest-foot{position:absolute;left:12px;right:12px;bottom:3px;height:38px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none;z-index:3;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  .rc2-fest-foot svg{height:36px;width:auto;flex-shrink:0;}
+  .rc2-fest-greet{flex:1;text-align:center;font-weight:800;font-style:italic;font-size:11px;line-height:1.2;}
   .rc2{position:relative;background:#fff;max-width:760px;margin:0 auto 20px;padding:22px 26px;font-family:var(--sans);color:#111;font-size:12.5px;overflow:hidden;}
   .rc2-watermark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:55%;max-width:380px;opacity:0.10;z-index:0;pointer-events:none;}
   .rc2-header{display:flex;align-items:center;gap:14px;position:relative;z-index:1;}
@@ -620,12 +629,21 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
   .idcard-header{background:var(--idc-header);padding:12px 8px 10px;text-align:center;position:relative;z-index:1;flex-shrink:0;}
   .idcard-school1{color:var(--idc-on-header);font-weight:900;font-size:22px;line-height:1.05;letter-spacing:.02em;}
   .idcard-school2{color:var(--idc-on-header);font-weight:800;font-size:12.5px;line-height:1.15;margin-top:2px;}
-  /* staff cards: STAFF ID centred in the header, the school name smaller and right-aligned */
-  .idcard-staffhead{padding-bottom:8px;}
-  .idcard-staffhead .idcard-school1{font-size:25px;letter-spacing:.08em;text-align:center;}
-  .idcard-schoolr{color:var(--idc-on-header);font-weight:800;font-size:9.5px;line-height:1.1;text-align:right;margin-top:6px;padding-right:6px;letter-spacing:.03em;}
-  .ix .ix-staffhead .ix-s1{text-align:center;letter-spacing:.08em;}
-  .ix .ix-schoolr{font-weight:800;font-size:8.5px;line-height:1.1;text-align:right;margin-top:4px;letter-spacing:.02em;padding-right:10px;box-sizing:border-box;}
+  /* staff cards: STAFF ID centred on top, the school name exactly as before directly under it */
+  .idcard-staffhead{padding:7px 8px 8px;}
+  .idcard-sid{display:inline-block;background:var(--idc-accent);color:var(--idc-on-accent);font-weight:900;font-size:10px;letter-spacing:.25em;padding:2px 12px 2px 14px;border-radius:99px;margin-bottom:4px;}
+  .idcard-staffhead .idcard-school1{font-size:21px;}
+  .idcard-staffhead .idcard-school2{font-size:12px;}
+  .ix .ix-sid{display:inline-block;background:var(--idc-accent);color:var(--idc-on-accent);font-weight:900;font-size:8.5px;letter-spacing:.22em;padding:1px 10px 1px 12px;border-radius:99px;margin-bottom:3px;}
+  .ix .ix-staffhead .ix-s1{font-size:16px;text-align:center;}
+  .ix .ix-staffhead .ix-s2{font-size:9.5px;text-align:center;}
+  .ix-staff.idd-banner.idc-port .ix-head{height:70px;padding-top:6px;}
+  .ix-staff.idd-banner.idc-port .ix-photo{top:70px;height:132px;}
+  .ix-staff.idd-banner.idc-land .ix-head{height:70px;padding-top:6px;}
+  .ix-staff.idd-banner.idc-land .ix-info{top:80px;}
+  .ix-staff.idd-minimal.idc-land .ix-head{top:10px;}
+  .ix-staff.idd-minimal.idc-land .ix-head::after{display:none;}
+  .ix-staff.idd-minimal.idc-land .ix-info{top:80px;}
   .idcard-body{display:flex;align-items:center;padding:16px 10px 4px;gap:10px;position:relative;z-index:1;flex:1;}
   .idcard-photo-box{width:92px;height:112px;border:2px solid var(--idc-accent);border-radius:10px;overflow:hidden;background:#f7f7f7;flex-shrink:0;}
   .idcard-photo-box img{width:100%;height:100%;object-fit:cover;}
@@ -1779,6 +1797,17 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
                 <p class="hint">Just enter <strong>Term began</strong> and the <strong>Vacation date</strong>: the register counts every Monday–Friday from the first day to the last day (the vacation week included, so you can keep marking until the last day), minus the holidays above. Only fill "Attendance out of" if you want to fix the total yourself.</p>
                 <p class="hint" id="ac-att-preview" style="font-weight:700;"></p></div>
             </div>
+          </div>
+          <div class="panel">
+            <h3>Festive mode</h3>
+            <p class="hint" style="margin-top:0;">Adds Christmas trees, a snowman, snowflakes, hearts, eggs and similar decorations to the empty spaces on every report card, with a short seasonal greeting at the bottom. Switch it off any time.</p>
+            <div class="grid-2">
+              <div class="field"><label>Season</label><select id="ac-set-fest" onchange="festPreview()"><option value="off">Off</option><option value="auto">Automatic (follows the date)</option><option value="christmas">Christmas</option><option value="newyear">New Year</option><option value="valentine">Valentine's Day</option><option value="easter">Easter</option></select></div>
+              <div class="field"><label>Greeting (leave empty for the standard one)</label><input type="text" id="ac-set-fest-text" maxlength="90" oninput="festPreview()"></div>
+              <div class="field" style="grid-column:1/-1;display:flex;gap:18px;flex-wrap:wrap;"><label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="ac-set-fest-deco" checked onchange="festPreview()"> Show decorations</label><label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="ac-set-fest-greet" checked onchange="festPreview()"> Show the greeting</label></div>
+            </div>
+            <div id="fest-preview"></div>
+            <p class="hint" style="margin:6px 0 0;">Press <b>Save settings</b> below to apply it to the report cards.</p>
           </div>
           <div class="panel">
             <h3>Next term fees</h3>
@@ -9062,6 +9091,11 @@ function loadAcSettingsForm(){
   updateAttendancePreview();
   document.getElementById('ac-set-feeinc').value = s.feeIncrease || 0;
   document.getElementById('ac-set-feenote').checked = s.showFeeNote !== false;
+  document.getElementById('ac-set-fest').value = s.festive || 'off';
+  document.getElementById('ac-set-fest-text').value = s.festiveText || '';
+  document.getElementById('ac-set-fest-deco').checked = s.festiveDeco !== false;
+  document.getElementById('ac-set-fest-greet').checked = s.festiveGreet !== false;
+  festPreview();
   document.getElementById('ac-set-arrears').value = s.arrears || 0;
   document.getElementById('ac-set-tuition').value = s.tuition || 0;
   document.getElementById('ac-set-feeding').value = s.feeding || 0;
@@ -9081,6 +9115,10 @@ function saveAcSettings(){
     holidays: document.getElementById('ac-set-holidays').value.split(/[\s,;]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)),
     feeIncrease: parseFloat(document.getElementById('ac-set-feeinc').value)||0,
     showFeeNote: document.getElementById('ac-set-feenote').checked,
+    festive: document.getElementById('ac-set-fest').value,
+    festiveText: document.getElementById('ac-set-fest-text').value.trim(),
+    festiveDeco: document.getElementById('ac-set-fest-deco').checked,
+    festiveGreet: document.getElementById('ac-set-fest-greet').checked,
     arrears: parseFloat(document.getElementById('ac-set-arrears').value)||0,
     tuition: parseFloat(document.getElementById('ac-set-tuition').value)||0,
     feeding: parseFloat(document.getElementById('ac-set-feeding').value)||0,
@@ -10195,8 +10233,9 @@ function buildIdCardHtml(s, ov){
     return outer({ cls:'idd-classic ' + (land ? 'idc-land' : 'idc-port'), html: `
       ${watermark}
       ${ov.role ? `<div class="idcard-header idcard-staffhead">
-        <div class="idcard-school1">STAFF ID</div>
-        <div class="idcard-schoolr">${escapeHtml(line1 + (line2 ? ' ' + line2 : ''))}</div>
+        <div class="idcard-sid">STAFF ID</div>
+        <div class="idcard-school1">${escapeHtml(line1)}</div>
+        ${line2 ? `<div class="idcard-school2">${escapeHtml(line2)}</div>` : ''}
       </div>` : `<div class="idcard-header">
         <div class="idcard-school1">${escapeHtml(line1)}</div>
         ${line2 ? `<div class="idcard-school2">${escapeHtml(line2)}</div>` : ''}
@@ -10218,9 +10257,9 @@ function buildIdCardHtml(s, ov){
       ${footer}${houseHtml}` });
   }
   const bg = design === 'centered' || design === 'diagonal' || design === 'minimal' ? '<div class="ix-bg"></div>' : '';
-  return outer({ cls:`ix idd-${design} ` + (land ? 'idc-land' : 'idc-port'), html: `
+  return outer({ cls:`ix idd-${design}${ov.role ? ' ix-staff' : ''} ` + (land ? 'idc-land' : 'idc-port'), html: `
     ${watermark}${bg}
-    ${ov.role ? `<div class="ix-head ix-staffhead"><div class="ix-s1">STAFF ID</div><div class="ix-schoolr">${escapeHtml(line1 + (line2 ? ' ' + line2 : ''))}</div></div>` : `<div class="ix-head"><div class="ix-s1">${escapeHtml(line1)}</div>${line2 ? `<div class="ix-s2">${escapeHtml(line2)}</div>` : ''}</div>`}
+    ${ov.role ? `<div class="ix-head ix-staffhead"><div class="ix-sid">STAFF ID</div><div class="ix-s1">${escapeHtml(line1)}</div>${line2 ? `<div class="ix-s2">${escapeHtml(line2)}</div>` : ''}</div>` : `<div class="ix-head"><div class="ix-s1">${escapeHtml(line1)}</div>${line2 ? `<div class="ix-s2">${escapeHtml(line2)}</div>` : ''}</div>`}
     <div class="ix-photo">${photo}</div>
     <div class="ix-info">
       <div class="ix-plate"><div class="ix-name">${escapeHtml(s.name.toUpperCase())}</div><div class="ix-role">${escapeHtml(role)}</div></div>
@@ -11024,6 +11063,71 @@ function levelTitleFor(level){
   const map = { 'Primary':'PRIMARY TERMINAL REPORT SHEET', 'JHS':'JUNIOR HIGH SCHOOL TERMINAL REPORT SHEET', 'Preschool':'PRE-SCHOOL TERMINAL REPORT SHEET' };
   return map[level] || (String(level||'').toUpperCase() + ' TERMINAL REPORT SHEET');
 }
+/* ---------- Festive mode for report cards (Christmas, New Year, Valentine's, Easter) ---------- */
+const FEST_SEASONS = { christmas: 'Christmas', newyear: 'New Year', valentine: "Valentine's Day", easter: 'Easter' };
+const FEST_COLORS = { christmas: '#b3202a', newyear: '#9a6b00', valentine: '#c2185b', easter: '#6a3fb0' };
+function festEaster(y){ const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1; return new Date(y, mo - 1, da); }
+function festAuto(d){
+  d = d || new Date(); const y = d.getFullYear(), t = new Date(y, d.getMonth(), d.getDate()).getTime(), day = 86400000, mo = d.getMonth() + 1, da = d.getDate();
+  if ((mo === 11 && da >= 25) || mo === 12) return 'christmas';
+  if (mo === 1 && da <= 10) return 'newyear';
+  if (mo === 2 && da <= 14) return 'valentine';
+  const e = festEaster(y).getTime(); if (t >= e - 14 * day && t <= e + 3 * day) return 'easter';
+  return '';
+}
+function festiveCfg(){ const s = (DATA.academic && DATA.academic.settings) || {}; return { mode: s.festive || 'off', deco: s.festiveDeco !== false, greet: s.festiveGreet !== false, text: String(s.festiveText || '').trim() }; }
+function festiveSeason(cfg){ cfg = cfg || festiveCfg(); if (cfg.mode === 'off' || !cfg.mode) return ''; if (cfg.mode === 'auto') return festAuto(); return FEST_SEASONS[cfg.mode] ? cfg.mode : ''; }
+function festiveOn(cfg){ return !!festiveSeason(cfg); }
+function festGreeting(season, cfg){
+  cfg = cfg || festiveCfg(); if (cfg.text) return cfg.text;
+  const n = new Date(), y = n.getFullYear() + (n.getMonth() >= 10 ? 1 : 0);
+  return { christmas: 'Merry Christmas and a Happy New Year!', newyear: 'Happy New Year ' + y + '! Wishing you a bright and successful year.', valentine: "Happy Valentine's Day! Spread love and kindness.", easter: 'Happy Easter! Wishing you joy, hope and new beginnings.' }[season] || '';
+}
+const FEST_SVG = {
+  flake: c => `<svg viewBox="0 0 24 24"><g stroke="${c || '#7fb2d9'}" stroke-width="2" stroke-linecap="round" fill="none"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9 3.5l3 2.5 3-2.5M9 20.5l3-2.5 3 2.5" stroke-width="1.5"/></g></svg>`,
+  star: c => `<svg viewBox="0 0 24 24"><polygon points="12,1 14.8,8.4 22.5,8.9 16.5,13.8 18.5,21.5 12,17.2 5.5,21.5 7.5,13.8 1.5,8.9 9.2,8.4" fill="${c || '#f2b705'}"/></svg>`,
+  bauble: c => `<svg viewBox="0 0 24 24"><rect x="10" y="1" width="4" height="4" fill="#c9a227"/><circle cx="12" cy="14" r="8.5" fill="${c || '#d62828'}"/><path d="M6.5 12q5.5-5 11 0" stroke="#fff" stroke-opacity=".5" stroke-width="1.6" fill="none"/></svg>`,
+  tree: () => `<svg viewBox="0 0 40 48"><polygon points="20,4 30,19 25,19 34,32 27,32 37,44 3,44 13,32 6,32 15,19 10,19" fill="#1f8a4c"/><rect x="17" y="44" width="6" height="4" fill="#7a4a21"/><polygon points="20,0 21.9,4.6 26.6,5 23,8.1 24.1,12.8 20,10.3 15.9,12.8 17,8.1 13.4,5 18.1,4.6" fill="#f2b705"/><circle cx="16" cy="27" r="2.2" fill="#d62828"/><circle cx="25" cy="35" r="2.2" fill="#2a6fdb"/><circle cx="14" cy="39" r="2" fill="#f2b705"/><circle cx="23" cy="22" r="2" fill="#f2b705"/></svg>`,
+  snowman: () => `<svg viewBox="0 0 40 48"><circle cx="20" cy="38" r="10" fill="#fff" stroke="#9db4c8"/><circle cx="20" cy="23" r="7.5" fill="#fff" stroke="#9db4c8"/><circle cx="20" cy="11" r="6" fill="#fff" stroke="#9db4c8"/><rect x="15" y="1" width="10" height="5" fill="#222"/><rect x="13" y="5.5" width="14" height="1.8" fill="#222"/><circle cx="17.8" cy="10" r=".9" fill="#222"/><circle cx="22.2" cy="10" r=".9" fill="#222"/><polygon points="20,11.5 26,13 20,13.8" fill="#f28c28"/><path d="M14.5 16.5q5.5 3 11 0" stroke="#d62828" stroke-width="2.2" fill="none"/><circle cx="20" cy="22" r=".9" fill="#222"/><circle cx="20" cy="26" r=".9" fill="#222"/><path d="M12.5 23L5 18M27.5 23L35 18" stroke="#7a4a21" stroke-width="1.6"/></svg>`,
+  gift: () => `<svg viewBox="0 0 40 40"><rect x="4" y="15" width="32" height="22" rx="2" fill="#d62828"/><rect x="2" y="10" width="36" height="8" rx="2" fill="#f25a5a"/><rect x="18" y="10" width="4" height="27" fill="#f2b705"/><path d="M20 10c-6-8-14-2-8 0M20 10c6-8 14-2 8 0" stroke="#f2b705" stroke-width="2.4" fill="none"/></svg>`,
+  heart: c => `<svg viewBox="0 0 24 24"><path d="M12 21s-8.5-5.4-8.5-11.3A4.6 4.6 0 0 1 12 7.4a4.6 4.6 0 0 1 8.5 2.3C20.5 15.6 12 21 12 21z" fill="${c || '#e0457b'}"/></svg>`,
+  heartbig: () => `<svg viewBox="0 0 40 40"><path d="M20 36s-15-9.4-15-19.6A8 8 0 0 1 20 12a8 8 0 0 1 15 4.4C35 26.6 20 36 20 36z" fill="#e0457b"/><path d="M10 14q3-4 7-2" stroke="#fff" stroke-opacity=".6" stroke-width="2" fill="none"/><path d="M3 37L37 3" stroke="#7a4a21" stroke-width="1.8"/><polygon points="37,3 30,4.5 35.5,10" fill="#7a4a21"/></svg>`,
+  egg: c => `<svg viewBox="0 0 30 40"><path d="M15 2C8 2 3 14 3 24a12 12 0 0 0 24 0C27 14 22 2 15 2z" fill="${c || '#b8e0ff'}"/><path d="M4 21l4 4 4-4 4 4 4-4 4 4 3-3" stroke="#ff7eb6" stroke-width="2.4" fill="none"/><circle cx="10" cy="31" r="2" fill="#ffd23f"/><circle cx="20" cy="31" r="2" fill="#ffd23f"/></svg>`,
+  chick: () => `<svg viewBox="0 0 40 40"><circle cx="20" cy="26" r="12" fill="#ffd23f"/><circle cx="20" cy="12" r="8" fill="#ffd23f"/><polygon points="26,12 33,14 26,16" fill="#f28c28"/><circle cx="22" cy="10.5" r="1.3" fill="#222"/><path d="M12 28q-4-2-5-7 6 0 8 6" fill="#f2b705"/><path d="M16 38v-3M24 38v-3" stroke="#f28c28" stroke-width="2"/></svg>`,
+  flower: c => `<svg viewBox="0 0 24 24"><g fill="${c || '#ff8fb8'}"><circle cx="12" cy="6" r="4"/><circle cx="18" cy="12" r="4"/><circle cx="12" cy="18" r="4"/><circle cx="6" cy="12" r="4"/></g><circle cx="12" cy="12" r="3.4" fill="#ffd23f"/></svg>`,
+  confetti: c => `<svg viewBox="0 0 24 24"><rect x="4" y="9" width="16" height="5" rx="1" fill="${c || '#e0457b'}" transform="rotate(25 12 12)"/></svg>`,
+  firework: c => `<svg viewBox="0 0 40 40"><g stroke-width="2.4" stroke-linecap="round"><path d="M20 4v9" stroke="#f2b705"/><path d="M20 27v9" stroke="#e0457b"/><path d="M4 20h9" stroke="#2a8fdb"/><path d="M27 20h9" stroke="#2fb36d"/><path d="M8.7 8.7l6.3 6.3" stroke="#e0457b"/><path d="M25 25l6.3 6.3" stroke="#f2b705"/><path d="M31.3 8.7L25 15" stroke="#2fb36d"/><path d="M15 25l-6.3 6.3" stroke="#2a8fdb"/></g><circle cx="20" cy="20" r="2.6" fill="#f2b705"/></svg>`,
+  balloon: () => `<svg viewBox="0 0 30 44"><ellipse cx="15" cy="14" rx="11" ry="13" fill="#2a8fdb"/><polygon points="15,27 12,32 18,32" fill="#2a8fdb"/><path d="M15 32q-4 5 0 8t0 4" stroke="#777" stroke-width="1.2" fill="none"/><path d="M8 8q2-4 6-4" stroke="#fff" stroke-opacity=".6" stroke-width="2" fill="none"/></svg>`
+};
+const FEST_SET = {
+  christmas: { sc: [['flake', '#7fb2d9'], ['star', '#f2b705'], ['flake', '#9ccbe8'], ['bauble', '#d62828'], ['flake', '#7fb2d9'], ['bauble', '#1f8a4c']], left: 'tree', right: 'snowman', tile: ['#d62828', '#1f8a4c', '#f2b705', '#2a6fdb'] },
+  newyear: { sc: [['confetti', '#e0457b'], ['star', '#f2b705'], ['confetti', '#2a8fdb'], ['firework'], ['confetti', '#2fb36d'], ['star', '#e0457b']], left: 'firework', right: 'balloon', tile: ['#f2b705', '#e0457b', '#2a8fdb', '#2fb36d'] },
+  valentine: { sc: [['heart', '#e0457b'], ['heart', '#ff8fb8'], ['heart', '#c2185b'], ['heart', '#ff8fb8']], left: 'heartbig', right: 'heart', tile: ['#e0457b', '#ff8fb8', '#c2185b', '#ff8fb8'] },
+  easter: { sc: [['flower', '#ff8fb8'], ['egg', '#b8e0ff'], ['flower', '#ffd23f'], ['egg', '#ffe29a'], ['flower', '#b9a3ff'], ['chick']], left: 'egg', right: 'chick', tile: ['#ff8fb8', '#b8e0ff', '#ffd23f', '#b9a3ff'] }
+};
+const FEST_POS = [[1.5, 12, 15, 12], [94, 9, 17, -10], [2.5, 30, 13, 20], [94.5, 28, 15, 0], [1.2, 50, 16, -18], [94, 47, 14, 14], [2.2, 68, 15, 8], [94.2, 66, 16, -12], [1.8, 84, 13, 16], [94, 83, 15, -6], [45, 17.5, 12, 0], [60, 94, 12, 10]];
+function festiveHtml(cfgIn){
+  const cfg = cfgIn || festiveCfg(), season = festiveSeason(cfg); if (!season) return '';
+  const D = FEST_SET[season], col = FEST_COLORS[season], f = FEST_SVG;
+  let top = '', sc = '', foot = '';
+  if (cfg.deco){
+    const tw = 26 * D.tile.length, bulbs = D.tile.map((c, i) => season === 'valentine' ? `<path transform="translate(${i * 26 + 5} 3) scale(.6)" d="M12 21s-8.5-5.4-8.5-11.3A4.6 4.6 0 0 1 12 7.4a4.6 4.6 0 0 1 8.5 2.3C20.5 15.6 12 21 12 21z" fill="${c}"/>` : season === 'easter' ? `<ellipse cx="${i * 26 + 13}" cy="8" rx="4" ry="5" fill="${c}"/>` : `<circle cx="${i * 26 + 13}" cy="8" r="3.6" fill="${c}"/>`).join('');
+    top = `<svg class="rc2-fest-top" preserveAspectRatio="none" viewBox="0 0 100 14"><defs><pattern id="festp-${season}" width="${tw}" height="14" patternUnits="userSpaceOnUse"><path d="M0 2Q13 6 26 2T${tw} 2" stroke="#7a8a7a" stroke-width="1" fill="none"/>${bulbs}</pattern></defs><rect width="2000" height="14" fill="url(#festp-${season})"/></svg>`.replace('viewBox="0 0 100 14"', 'viewBox="0 0 800 14"');
+    sc = D.sc.concat(D.sc).slice(0, FEST_POS.length).map((it, i) => { const p = FEST_POS[i]; return `<div class="fi" style="left:${p[0]}%;top:${p[1]}%;width:${p[2] + 6}px;height:${p[2] + 6}px;transform:rotate(${p[3]}deg);">${f[it[0]](it[1])}</div>`; }).join('');
+  }
+  if (cfg.deco || cfg.greet){
+    const g = cfg.greet ? `<div class="rc2-fest-greet" style="color:${col};">${escapeHtml(festGreeting(season, cfg))}</div>` : '<div style="flex:1"></div>';
+    foot = `<div class="rc2-fest-foot">${cfg.deco ? f[D.left]() : ''}${g}${cfg.deco ? f[D.right]() : ''}</div>`;
+  }
+  return `<div class="rc2-fest" aria-hidden="true">${top}${sc}</div>${foot}`;
+}
+function festPreview(){
+  const box = document.getElementById('fest-preview'); if (!box) return;
+  const cfg = { mode: document.getElementById('ac-set-fest').value, deco: document.getElementById('ac-set-fest-deco').checked, greet: document.getElementById('ac-set-fest-greet').checked, text: document.getElementById('ac-set-fest-text').value.trim() };
+  const sea = festiveSeason(cfg), tx = document.getElementById('ac-set-fest-text'); if (tx) tx.placeholder = sea ? festGreeting(sea, Object.assign({}, cfg, { text: '' })) : 'Greeting shown at the bottom of the report card';
+  const h = festiveHtml(cfg);
+  box.innerHTML = h ? '<div class="rc2 rc2-festive" style="min-height:150px;max-width:460px;margin:6px 0;border:1px dashed #bbb;">' + h + '<div style="padding:46px 0;text-align:center;color:#999;font-size:12px;">(report card)</div></div>' : '<div class="hint">Festive mode is off. Report cards look normal.</div>';
+}
 function buildStyledReportCard(key, studentId, opts){
   opts = opts || {};
   const liveClass = DATA.academic.classes[key];
@@ -11085,8 +11189,8 @@ function buildStyledReportCard(key, studentId, opts){
   const billTotal = billItems.reduce((sum,b)=>sum+b.value,0);
 
   return `
-  <div class="rc2">
-    ${logo ? `<img src="${imgSrc(logo)}" class="rc2-watermark" alt="">` : ''}
+  <div class="rc2${festiveOn() ? ' rc2-festive' : ''}">
+    ${festiveHtml()}${logo ? `<img src="${imgSrc(logo)}" class="rc2-watermark" alt="">` : ''}
     <div class="rc2-header">
       <div class="rc2-logo-box">${logo ? `<img src="${imgSrc(logo)}" alt="School logo">` : ''}</div>
       <div class="rc2-header-text">
@@ -13542,7 +13646,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.11-a';
+const APP_VERSION = '2026.12.11-c';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
