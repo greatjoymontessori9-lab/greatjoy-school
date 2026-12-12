@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.12-b';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.12-c';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -1822,7 +1822,14 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
             <p class="hint" style="margin-top:0;">The report card has no bill table any more. A single line appears above the signatures only when you enter a <strong>fee increase</strong> below, or when a child has <strong>arrears</strong>.</p>
             <div class="grid-2">
               <div class="field" style="grid-column:1/-1;"><label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="ac-set-feenote"> Show on each report card what the child still owes (taken from the Students page) and next term's fees</label></div>
-              <div class="field"><label>Fee increase next term (GH₵, leave 0 if none)</label><input type="number" id="ac-set-feeinc"></div>
+              <div class="field" style="grid-column:1/-1;"><div style="font-weight:700;margin-bottom:4px;">Fee increase next term, by department (GH₵)</div>
+                <div class="hint" style="margin:0 0 8px;">Type each department's own increase. Type <b>0</b> for no increase. Leave a box empty to use the "All other classes" amount below. The class the child moves up to decides which one applies.</div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                  <label style="flex:1;min-width:120px;">Pre-school<input type="number" id="ac-set-feeinc-pre" min="0" placeholder="same as below" style="width:100%;"></label>
+                  <label style="flex:1;min-width:120px;">Primary<input type="number" id="ac-set-feeinc-pri" min="0" placeholder="same as below" style="width:100%;"></label>
+                  <label style="flex:1;min-width:120px;">JHS<input type="number" id="ac-set-feeinc-jhs" min="0" placeholder="same as below" style="width:100%;"></label>
+                </div></div>
+              <div class="field"><label>All other classes (GH₵, leave 0 if none)</label><input type="number" id="ac-set-feeinc"></div>
               <div class="field"><label>Arrears</label><input type="number" id="ac-set-arrears"></div>
               <div class="field"><label>Tuition</label><input type="number" id="ac-set-tuition"></div>
               <div class="field"><label>Feeding per day</label><input type="number" id="ac-set-feeding"></div>
@@ -9112,6 +9119,7 @@ function loadAcSettingsForm(){
   document.getElementById('ac-set-holidays').value = Array.isArray(s.holidays) ? s.holidays.join(', ') : (s.holidays || '');
   updateAttendancePreview();
   document.getElementById('ac-set-feeinc').value = s.feeIncrease || 0;
+  ['pre', 'pri', 'jhs'].forEach(d => { const v = s.feeIncDept && s.feeIncDept[d]; document.getElementById('ac-set-feeinc-' + d).value = (v === undefined || v === null || v === '') ? '' : v; });
   document.getElementById('ac-set-feenote').checked = s.showFeeNote !== false;
   document.getElementById('ac-set-fest').value = s.festive || 'off';
   document.getElementById('ac-set-fest-text').value = s.festiveText || '';
@@ -9136,6 +9144,7 @@ function saveAcSettings(){
     termStart: document.getElementById('ac-set-termstart').value,
     holidays: document.getElementById('ac-set-holidays').value.split(/[\s,;]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)),
     feeIncrease: parseFloat(document.getElementById('ac-set-feeinc').value)||0,
+    feeIncDept: (() => { const o = {}; ['pre', 'pri', 'jhs'].forEach(d => { const raw = document.getElementById('ac-set-feeinc-' + d).value.trim(); o[d] = raw === '' ? '' : Math.max(0, parseFloat(raw) || 0); }); return o; })(),
     showFeeNote: document.getElementById('ac-set-feenote').checked,
     festive: document.getElementById('ac-set-fest').value,
     festiveText: document.getElementById('ac-set-fest-text').value.trim(),
@@ -11248,15 +11257,20 @@ function buildStyledReportCard(key, studentId, opts){
       <div class="rc2-info-row"><span class="rc2-label">CLASS TEACHER'S REMARK:</span><span class="rc2-value rc2-fill rc2-italic">${escapeHtml(s.teacherRemark || j3Rem.teacher || autoFor(c, s).teacher || '')}</span></div>
       <div class="rc2-info-row"><span class="rc2-label">HEAD TEACHER'S REMARK:</span><span class="rc2-value rc2-fill rc2-italic">${escapeHtml(s.headRemark || j3Rem.head || autoFor(c, s).head || '')}</span></div>
     </div>
-    ${feeNoticeHtml(set, studentArrears, s)}
+    ${feeNoticeHtml(set, studentArrears, s, c.class)}
     <div class="rc2-sign">
       ${signatureBoxHtml('CLASS TEACHER', classTeacherFor(c.level, c.class))}
       ${signatureBoxHtml('HEAD TEACHER', headTeacher())}
     </div>
   </div>`;
 }
-function feeNoticeHtml(set, arrears, rec){
-  const inc = +set.feeIncrease || 0, parts = [];
+function feeIncreaseFor(set, cls){
+  const d = deptOfClass(cls), v = d && set.feeIncDept ? set.feeIncDept[d] : '';
+  return (v === '' || v === undefined || v === null || isNaN(+v)) ? (+set.feeIncrease || 0) : (+v || 0);
+}
+function feeNoticeHtml(set, arrears, rec, cls){
+  const stu0 = rec && rec.studentId ? (DATA.students || []).find(x => x.id === rec.studentId) : null;
+  const inc = feeIncreaseFor(set, (rec && rec.promotedTo && rec.promotedTo !== '-') ? rec.promotedTo : (cls || (stu0 && stu0.class) || '')), parts = [];
   let arr = +arrears || 0;
   const stu = rec && rec.studentId ? (DATA.students || []).find(x => x.id === rec.studentId) : null;
   if (set.showFeeNote !== false && stu){
@@ -13687,7 +13701,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.12-b';
+const APP_VERSION = '2026.12.12-c';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
