@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.11-d';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.12-b';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -557,6 +557,14 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
   /* ---------- Styled report card (matches school's real printed layout) ---------- */
   /* festive mode: decorations sit behind the report card content (empty space only), mascots + greeting in the bottom strip */
   .rc2-festive{isolation:isolate;padding-bottom:42px !important;}
+  /* printed A4 report: the card fills the whole printable page (194 x 280 mm), text scaled up to fit, decorations on the paper edges */
+  .rc2.rc2-fit{width:194mm;max-width:none;height:280mm;margin:0;padding:8mm 10mm 8mm;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;page-break-inside:avoid;break-inside:avoid;}
+  .rc2.rc2-fit>*:not(.rc2-fest):not(.rc2-fest-foot):not(.rc2-watermark){zoom:var(--rcz,1);flex-shrink:0;}
+  .rc2.rc2-fit.rc2-festive{padding:11mm 13mm 21mm !important;}
+  .rc2.rc2-fit .rc2-fest-foot{left:7mm;right:7mm;bottom:5mm;height:40px;}
+  .rc2.rc2-fit .rc2-fest-foot svg{height:40px;}
+  .rc2.rc2-fit .rc2-fest-greet{font-size:13px;}
+  .rc2.rc2-fit .rc2-watermark{width:60%;max-width:none;}
   .rc2-fest{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   .rc2-fest .fi{position:absolute;opacity:.5;}
   .rc2-fest .fi svg{display:block;width:100%;height:100%;}
@@ -3557,11 +3565,23 @@ function ovTeacherData(){
       const roster = ac ? ac.students : [];
       const done = roster.filter(st => st.scores && st.scores[a.subject]).length;
       const tot = roster.length || ovRoster(a.class).length;
-      return { subject:a.subject, level:a.level, cls:a.class, done, tot, pct: tot ? Math.round(done / tot * 100) : 0 };
-    }).sort((x, y) => x.pct - y.pct || x.cls.localeCompare(y.cls, undefined, {numeric:true}));
+      return { subject:a.subject, level:a.level, cls:a.class, done, tot, pct: tot ? Math.round(done / tot * 100) : 0, own:true };
+    });
+    // class teachers: also show every subject of their own class (who enters it does not matter) so the whole class's score entry can be followed
+    (t.allocations || []).filter(a => a.subject === '*' && !noReportClass(a.class)).forEach(a => {
+      const ac = DATA.academic.classes[a.level + '|' + a.class]; if (!ac) return;
+      const roster = ac.students || [];
+      (ac.subjects || []).forEach(sub => {
+        if (items.some(i => i.subject === sub && i.cls === a.class)) return;
+        const done = roster.filter(st => st.scores && st.scores[sub]).length, tot = roster.length || ovRoster(a.class).length;
+        items.push({ subject:sub, level:a.level, cls:a.class, done, tot, pct: tot ? Math.round(done / tot * 100) : 0, own:false, ct:true });
+      });
+    });
+    items.sort((x, y) => x.pct - y.pct || x.cls.localeCompare(y.cls, undefined, {numeric:true}));
     const done = items.reduce((n, i) => n + i.done, 0), tot = items.reduce((n, i) => n + i.tot, 0);
     const complete = items.filter(i => i.tot && i.done === i.tot).length;
     const status = !items.length ? 'none' : (tot && done === tot) ? 'complete' : done ? 'progress' : 'notstarted';
+    items.sort((x, y) => x.pct - y.pct || x.cls.localeCompare(y.cls, undefined, {numeric:true}));
     const cts = (t.allocations || []).filter(a => a.subject === '*').map(a => a.class);
     return { t, items, done, tot, pct: tot ? Math.round(done / tot * 100) : 0, complete, status, cts, att: ovAttFor(cts) };
   });
@@ -4237,7 +4257,9 @@ function renderOvTeachers(){
   const all = ovTeacherData();
   if (!all.length){ el.innerHTML = '<div class="empty-state">No teachers added yet.</div>'; return; }
   const withWork = all.filter(x => x.items.length);
-  const D = withWork.reduce((n, x) => n + x.done, 0), T = withWork.reduce((n, x) => n + x.tot, 0), P = T ? Math.round(D / T * 100) : 0;
+  const seenCS = {}; let D = 0, T = 0;
+  withWork.forEach(x => x.items.forEach(i => { const k = i.level + '|' + i.cls + '|' + i.subject; if (seenCS[k]) return; seenCS[k] = 1; D += i.done; T += i.tot; }));
+  const P = T ? Math.round(D / T * 100) : 0;
   const cnt = k => all.filter(x => x.status === k).length;
   const chip = (k, label, n) => '<button class="ac-tab' + (OV_TF.f === k ? ' active' : '') + '" onclick="ovSetTf(\'f\',\'' + k + '\')">' + label + ' <span class="hint" style="margin:0;">' + n + '</span></button>';
   const attAll = all.filter(x => x.att); const attAvg = attAll.length ? Math.round(attAll.reduce((n, x) => n + x.att.kept, 0) / attAll.length) : null;
@@ -4252,7 +4274,7 @@ function renderOvTeachers(){
       + (x.att ? '<div style="margin-top:8px;"><div style="display:flex;justify-content:space-between;font-size:12.5px;"><span>Attendance register kept</span><strong>' + x.att.kept + '%</strong></div>' + ovBar(x.att.kept, x.att.kept >= 90 ? 'complete' : x.att.kept >= 60 ? 'progress' : 'notstarted', 8) + '<div class="hint" style="margin:3px 0 0;">' + x.att.days + ' of ' + x.att.of + ' school days marked' + (x.att.present != null ? ' · class present ' + x.att.present + '%' : '') + '</div></div>' : (x.cts.length ? '<div class="hint" style="margin-top:8px;">Attendance: set the term start date to see this.</div>' : ''))
       + (x.items.length ? '<div style="display:flex;align-items:baseline;justify-content:space-between;margin-top:10px;"><span style="font-size:22px;font-weight:700;color:var(--ink);">' + x.pct + '%</span><span class="hint" style="margin:0;">' + x.done + ' of ' + x.tot + ' scores · ' + x.complete + '/' + x.items.length + ' subjects done</span></div>' + ovBar(x.pct, x.status, 12)
         + '<details style="margin-top:8px;"><summary style="cursor:pointer;font-size:12.5px;color:var(--ink);font-weight:600;">Subject by subject</summary><div style="margin-top:6px;">'
-        + x.items.map(i => { const st = i.tot && i.done === i.tot ? 'complete' : i.done ? 'progress' : 'notstarted'; return '<div class="ov-go" title="Open this subject to enter scores" onclick="ovOpenScores(\'' + escapeHtml(t.id) + '\',\'' + escapeHtml(String(i.subject).replace(/'/g,"\\'")) + '\',\'' + escapeHtml(i.level||'') + '\',\'' + escapeHtml(String(i.cls).replace(/'/g,"\\'")) + '\')" style="margin:6px 0;padding:4px 6px;"><div style="display:flex;justify-content:space-between;font-size:12.5px;"><span>' + escapeHtml(i.subject) + ' · ' + escapeHtml(i.cls) + ' ›</span><span style="font-weight:700;">' + i.done + '/' + i.tot + ' · ' + i.pct + '%</span></div>' + ovBar(i.pct, st, 6) + '</div>'; }).join('') + '</div></details>'
+        + x.items.map(i => { const st = i.tot && i.done === i.tot ? 'complete' : i.done ? 'progress' : 'notstarted'; return '<div class="ov-go" title="Open this subject to enter scores" onclick="ovOpenScores(\'' + (i.own === false ? '' : escapeHtml(t.id)) + '\',\'' + escapeHtml(String(i.subject).replace(/'/g,"\\'")) + '\',\'' + escapeHtml(i.level||'') + '\',\'' + escapeHtml(String(i.cls).replace(/'/g,"\\'")) + '\')" style="margin:6px 0;padding:4px 6px;"><div style="display:flex;justify-content:space-between;font-size:12.5px;"><span>' + escapeHtml(i.subject) + ' · ' + escapeHtml(i.cls) + (i.ct ? ' <span class="hint" style="margin:0;">(class)</span>' : '') + ' ›</span><span style="font-weight:700;">' + i.done + '/' + i.tot + ' · ' + i.pct + '%</span></div>' + ovBar(i.pct, st, 6) + '</div>'; }).join('') + '</div></details>'
         : '<div class="hint" style="margin-top:10px;">No subjects allocated yet.</div>')
       + '</div>';
   };
@@ -7373,7 +7395,7 @@ function showMockCard(entryId){
 async function printMockHtml(html){
   document.getElementById('print-area').innerHTML = html;
   document.body.classList.add('print-mode');
-  await imagesIdle();
+  await imagesIdle(); await rcFitPrint();
   window.print();
   setTimeout(()=>{ document.body.classList.remove('print-mode'); document.getElementById('print-area').innerHTML=''; }, 300);
 }
@@ -11264,10 +11286,26 @@ function showAcCard(key, studentId){
   openReportPopup({ kind:'ac', title:(st?st.name:'Student')+' — Report card', prev:nb.prev, next:nb.next, keepScroll:true,
     html:()=>`<div class="report-card">${buildStyledReportCard(key, studentId)}</div>` });
 }
+async function rcFitPrint(){
+  const pa = document.getElementById('print-area'); if (!pa) return;
+  const cards = [].slice.call(pa.querySelectorAll('.rc2')); if (!cards.length) return;
+  const old = pa.style.cssText;
+  pa.style.cssText = 'display:block;position:absolute;left:-10000px;top:0;width:194mm;';
+  try{
+    [].forEach.call(pa.querySelectorAll('.report-card'), w => { if (w.querySelector('.rc2')) w.style.cssText = 'padding:0;max-width:none;width:194mm;margin:0;border:none;box-shadow:none;overflow:visible;'; });
+    cards.forEach(el => {
+      el.classList.add('rc2-fit');
+      let ok = false;
+      for (let z = 1.45; z >= 0.6; z -= 0.05){ el.style.setProperty('--rcz', z.toFixed(2)); if (el.scrollHeight <= el.clientHeight + 1){ ok = true; break; } }
+      if (!ok) el.style.setProperty('--rcz', '0.6');
+    });
+  }catch(e){ console.error(e); }
+  pa.style.cssText = old;
+}
 async function printAcSingle(key, studentId){
   document.getElementById('print-area').innerHTML = `<div class="report-card">${buildStyledReportCard(key, studentId)}</div>`;
   document.body.classList.add('print-mode');
-  await imagesIdle();
+  await imagesIdle(); await rcFitPrint();
   window.print();
   setTimeout(()=>{ document.body.classList.remove('print-mode'); document.getElementById('print-area').innerHTML=''; }, 300);
 }
@@ -11277,7 +11315,7 @@ async function printAcClass(){
   const c = DATA.academic.classes[key];
   document.getElementById('print-area').innerHTML = c.students.map(s => `<div class="report-card">${buildStyledReportCard(key, s.id)}</div>`).join('');
   document.body.classList.add('print-mode');
-  await imagesIdle();
+  await imagesIdle(); await rcFitPrint();
   window.print();
   setTimeout(()=>{ document.body.classList.remove('print-mode'); document.getElementById('print-area').innerHTML=''; }, 300);
 }
@@ -13649,7 +13687,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.11-d';
+const APP_VERSION = '2026.12.12-b';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
