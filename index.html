@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.12-c';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.15-a';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -1644,6 +1644,7 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
           <div id="sig-gallery-grid" style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;"></div>
         </div></details>
         <div id="sl-panel"></div>
+        <div class="panel" style="margin-top:12px;"><h3 style="margin-top:0;">Subjects each class takes</h3><div id="sx-teachers"></div></div>
         <div id="ct-panel"></div>
         <div class="panel">
           <h3>Teachers</h3>
@@ -1805,6 +1806,10 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
                 <p class="hint">Just enter <strong>Term began</strong> and the <strong>Vacation date</strong>: the register counts every Monday–Friday from the first day to the last day (the vacation week included, so you can keep marking until the last day), minus the holidays above. Only fill "Attendance out of" if you want to fix the total yourself.</p>
                 <p class="hint" id="ac-att-preview" style="font-weight:700;"></p></div>
             </div>
+          </div>
+          <div class="panel">
+            <h3>Subjects each class takes</h3>
+            <div id="sx-settings"></div>
           </div>
           <div class="panel">
             <h3>Festive mode</h3>
@@ -3567,7 +3572,7 @@ function ovAttFor(classes){
 }
 function ovTeacherData(){
   return (DATA.teachers || []).filter(t => !isProprietorRec(t)).map(t => {
-    const items = (t.allocations || []).filter(a => a.subject !== '*' && !noReportClass(a.class)).map(a => {
+    const items = (t.allocations || []).filter(a => a.subject !== '*' && !noReportClass(a.class) && !classExcludes(a.class, a.subject)).map(a => {
       const ac = DATA.academic.classes[a.level + '|' + a.class];
       const roster = ac ? ac.students : [];
       const done = roster.filter(st => st.scores && st.scores[a.subject]).length;
@@ -3579,7 +3584,7 @@ function ovTeacherData(){
       const ac = DATA.academic.classes[a.level + '|' + a.class]; if (!ac) return;
       const roster = ac.students || [];
       (ac.subjects || []).forEach(sub => {
-        if (items.some(i => i.subject === sub && i.cls === a.class)) return;
+        if (classExcludes(a.class, sub) || items.some(i => i.subject === sub && i.cls === a.class)) return;
         const done = roster.filter(st => st.scores && st.scores[sub]).length, tot = roster.length || ovRoster(a.class).length;
         items.push({ subject:sub, level:a.level, cls:a.class, done, tot, pct: tot ? Math.round(done / tot * 100) : 0, own:false, ct:true });
       });
@@ -6293,8 +6298,43 @@ const LEVEL_SUBJECTS = {
 /* subjects a particular class does NOT take (e.g. JHS 3 does not write French) */
 const CLASS_EXCLUDED_SUBJECTS = { 'JHS 3': ['FRENCH'] };
 function classExcludes(cls, subject){
-  const ex = CLASS_EXCLUDED_SUBJECTS[normalizeClassLabel(cls)];
+  const key = normalizeClassLabel(cls), se = (DATA.academic && DATA.academic.settings && DATA.academic.settings.subjExcl) || null;
+  const ex = (se && Object.prototype.hasOwnProperty.call(se, key)) ? se[key] : CLASS_EXCLUDED_SUBJECTS[key];
   return !!ex && ex.indexOf(subject) >= 0;
+}
+/* Admin editor: which subjects each class takes (checked = takes it). Shown in Report settings and on the Teacher setup page. */
+function sxIsAdmin(){ return session.role === 'admin' && !session.assistant; }
+function sxSubjectsFor(cls){
+  const out = allTeacherSetupSubjects().slice(); if (out.indexOf('SPELLINGS') < 0) out.push('SPELLINGS');
+  Object.keys(DATA.academic.classes || {}).forEach(k => { const ac = DATA.academic.classes[k]; if (ac && normalizeClassLabel(ac.class) === cls) (ac.subjects || []).forEach(x => { if (out.indexOf(x) < 0) out.push(x); }); });
+  return out;
+}
+function sxPanelHtml(){
+  let h = '<p class="hint" style="margin:0 0 8px;">Tick the subjects each class <b>takes</b>. Untick a subject to remove that class from it (for example JHS does not do Writing or Spellings). An unticked subject disappears from that class\'s score entry and from the teachers\' progress on Overview. Marks already typed are kept.</p>';
+  Object.keys(TEACHER_SETUP_CLASSES_BY_LEVEL).forEach(level => {
+    TEACHER_SETUP_CLASSES_BY_LEVEL[level].filter(c => !noReportClass(c)).forEach(cls => {
+      const key = normalizeClassLabel(cls), subs = sxSubjectsFor(key), n = subs.filter(x => classExcludes(key, x)).length;
+      h += '<details style="margin:0 0 6px;border:1px solid var(--border);border-radius:12px;padding:6px 12px;"><summary style="cursor:pointer;font-weight:700;">' + escapeHtml(classDisplayLabel(cls)) + ' <span class="hint sx-n" style="margin:0 0 0 6px;font-weight:500;">' + (n ? n + ' not taken' : 'takes everything') + '</span></summary><div style="padding:8px 0 4px;">'
+        + subs.map(x => '<label style="display:inline-flex;align-items:center;gap:4px;margin:0 12px 6px 0;font-size:12.5px;font-weight:500;cursor:pointer;"><input type="checkbox" data-c="' + escapeHtml(key) + '" data-s="' + escapeHtml(x) + '" ' + (classExcludes(key, x) ? '' : 'checked') + ' onchange="sxToggle(this)"> ' + escapeHtml(x) + '</label>').join('')
+        + '</div></details>';
+    });
+  });
+  return h;
+}
+function sxRender(){
+  ['sx-settings', 'sx-teachers'].forEach(id => { const el = document.getElementById(id); if (!el) return; const box = el.closest('.panel') || el; if (!sxIsAdmin()){ el.innerHTML = ''; box.style.display = 'none'; return; } box.style.display = ''; el.innerHTML = sxPanelHtml(); });
+}
+function sxToggle(el){
+  if (!sxIsAdmin()) return;
+  const key = el.dataset.c, subj = el.dataset.s, st = DATA.academic.settings = DATA.academic.settings || {};
+  st.subjExcl = st.subjExcl || {};
+  if (!Object.prototype.hasOwnProperty.call(st.subjExcl, key)) st.subjExcl[key] = (CLASS_EXCLUDED_SUBJECTS[key] || []).slice();
+  const arr = st.subjExcl[key], i = arr.indexOf(subj);
+  if (el.checked){ if (i >= 0) arr.splice(i, 1); } else if (i < 0) arr.push(subj);
+  markMetaDirty('academicSettings'); saveData();
+  document.querySelectorAll('input[data-c="' + key + '"]').forEach(o => { if (o.dataset.s === subj) o.checked = el.checked; });
+  document.querySelectorAll('details').forEach(d => { const inp = d.querySelector('input[data-c="' + key + '"]'); if (inp){ const n = arr.length; const sp = d.querySelector('.sx-n'); if (sp) sp.textContent = n ? n + ' not taken' : 'takes everything'; } });
+  toast(classDisplayLabel(key) + (el.checked ? ' now takes ' : ' no longer takes ') + subj + '.');
 }
 function levelDefaultSubjects(level, cls){ const l = LEVEL_SUBJECTS[level]; return l ? l.core.concat(l.elective).filter(s => !cls || !classExcludes(cls, s)) : []; }
 function subjectKindFor(level, subject){ const l = LEVEL_SUBJECTS[level]; return !l ? '' : (l.core.indexOf(subject) >= 0 ? 'core' : (l.elective.indexOf(subject) >= 0 ? 'elective' : '')); }
@@ -6632,7 +6672,7 @@ function signatureBoxHtml(label, t){
 function renderTeacherSetupPage(){
   const wrap = document.getElementById('teacher-setup-list');
   if (!wrap) return;
-  renderSigGallery(); try{ const sl = document.getElementById('sl-panel'); if (sl) sl.innerHTML = scoreLockPanelHtml(); }catch(e){ console.error(e); } try{ ctRenderPanel(); }catch(e){}
+  renderSigGallery(); try{ const sl = document.getElementById('sl-panel'); if (sl) sl.innerHTML = scoreLockPanelHtml(); }catch(e){ console.error(e); } try{ ctRenderPanel(); }catch(e){} try{ sxRender(); }catch(e){}
   document.getElementById('teacher-setup-feedback').textContent = '';
   ensureProprietor();
   const realT = DATA.teachers.filter(t => !isProprietorRec(t));
@@ -9125,7 +9165,7 @@ function loadAcSettingsForm(){
   document.getElementById('ac-set-fest-text').value = s.festiveText || '';
   document.getElementById('ac-set-fest-deco').checked = s.festiveDeco !== false;
   document.getElementById('ac-set-fest-greet').checked = s.festiveGreet !== false;
-  festPreview();
+  festPreview(); sxRender();
   document.getElementById('ac-set-arrears').value = s.arrears || 0;
   document.getElementById('ac-set-tuition').value = s.tuition || 0;
   document.getElementById('ac-set-feeding').value = s.feeding || 0;
@@ -9143,6 +9183,7 @@ function saveAcSettings(){
     attendanceOutOf: document.getElementById('ac-set-attendance').value,
     termStart: document.getElementById('ac-set-termstart').value,
     holidays: document.getElementById('ac-set-holidays').value.split(/[\s,;]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)),
+    subjExcl: (DATA.academic.settings && DATA.academic.settings.subjExcl) || {},
     feeIncrease: parseFloat(document.getElementById('ac-set-feeinc').value)||0,
     feeIncDept: (() => { const o = {}; ['pre', 'pri', 'jhs'].forEach(d => { const raw = document.getElementById('ac-set-feeinc-' + d).value.trim(); o[d] = raw === '' ? '' : Math.max(0, parseFloat(raw) || 0); }); return o; })(),
     showFeeNote: document.getElementById('ac-set-feenote').checked,
@@ -13701,7 +13742,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.12-c';
+const APP_VERSION = '2026.12.15-a';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
