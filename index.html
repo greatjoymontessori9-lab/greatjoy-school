@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.16-b';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.16-c';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -900,7 +900,15 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
   .cr-regtb th.nm,.cr-regtb td.nm{width:48mm;text-align:left;}
   .cr-regtb td.x{background:#ddd;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   .cr-regtb small{font-weight:400;font-size:9px;}
-  .cr-regpg .rf{font-size:11px;margin-top:3mm;}
+  .cr-regpg .rf{font-size:10.5px;margin-top:3mm;}
+  .cr-regtb.five th,.cr-regtb.five td{font-size:9.5px;padding:0;height:7.2mm;text-align:center;}
+  .cr-regtb.five th.n,.cr-regtb.five td.n{width:7mm;}
+  .cr-regtb.five th.nm,.cr-regtb.five td.nm{width:42mm;text-align:left;padding-left:1.5mm;font-size:10px;white-space:nowrap;overflow:hidden;}
+  .cr-regtb.five th.wk{height:9mm;font-size:10px;}
+  .cr-regtb.five th.dy{height:9mm;width:5.2mm;}
+  .cr-regtb.five th.tt{width:11mm;}
+  .cr-regtb.five small{font-size:8px;font-weight:400;}
+  .cr-regtb.five th.x{background:#ccc;}
 
   #print-area{display:none;}
   @media print{
@@ -1162,7 +1170,7 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
       <button class="nav-item" id="nav-messages" data-view="messages" onclick="msgGo('inbox')">Messaging</button>
       <button class="nav-item" id="nav-sms" data-view="messages-p" onclick="msgGo('parents')">SMS &amp; WhatsApp</button>
       <button class="nav-item" id="nav-attendance" data-view="attendance" onclick="showView('attendance')">Attendance</button>
-      <button class="nav-item" id="nav-crechefeed" data-view="crechefeed" onclick="showView('crechefeed')" style="display:none;">Creche (Feeding &amp; Report)</button>
+      <button class="nav-item" id="nav-crechefeed" data-view="crechefeed" onclick="showView('crechefeed')" style="display:none;">Creche Feeding</button>
       <button class="nav-item teacher-only" data-view="teacherscores" onclick="showView('teacherscores')" style="display:none;">Enter Scores</button>
       <button class="nav-item" id="nav-assessments" data-view="assessments" onclick="showView('assessments')" style="display:none;">Homework &amp; Tests</button>
       <div class="nav-divider admin-only"></div>
@@ -1511,7 +1519,7 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
         <div id="attendance-content"></div>
       </div>
       <div class="view" id="view-crechefeed">
-        <div class="view-header"><div><h1 class="view-title">Creche</h1><p class="view-sub">Feeding tick sheet: tick each child who ate on the day (feeding fees only, not attendance). Report sheet: tick each child's progress and print the Nursery terminal report.</p></div></div>
+        <div class="view-header"><div><h1 class="view-title">Creche Feeding</h1><p class="view-sub">Tick each Creche child who ate on the day, from the paper register. This is for feeding fees only. The Creche report sheet is in Exams &amp; Records &rarr; Academic Records &rarr; Report Cards.</p></div></div>
         <div id="crechefeed-content"></div>
       </div>
       <div class="view" id="view-teacherhome">
@@ -5582,10 +5590,10 @@ function showView(name){
   if (name === 'settings') SET_CUR = null;
   if (session.access && !accessAllows(name)){ toast('You do not have access to that page.'); return; }
   if (session.role === 'proprietor'){ if (PROP_VIEWS.indexOf(name) < 0) return; }
-  else if (!(session.role === 'admin') && ['fees','import','backup','settings','academic','idcards','teacheraccounts','staff','studentaccess','departments','duty'].includes(name)) return;
+  else if (!(session.role === 'admin') && ['fees','import','backup','settings','academic','idcards','teacheraccounts','staff','studentaccess','departments','duty'].includes(name) && !(name === 'academic' && acCrecheOnly())) return;
   if (name === 'overview' && session.role !== 'admin' && session.role !== 'proprietor') return;
   if (name === 'schoolanalytics' && an2Mine() !== null && !an2Classes().length){ toast('There are no results for your classes yet.'); return; }
-  if (session.role === 'teacher' && !['messages','teacherhome','teacherscores','summary','attendance','assessments','timetable','planner','houses','examduty','leaderboard','schoolanalytics'].includes(name)) return;
+  if (session.role === 'teacher' && !['messages','teacherhome','teacherscores','summary','attendance','assessments','timetable','planner','houses','examduty','leaderboard','schoolanalytics'].includes(name) && !(name === 'academic' && acCrecheOnly())) return;
   if ((name === 'timetable' || name === 'planner') && session.role !== 'admin' && session.role !== 'teacher') return;
   if (name === 'assessments' && session.role !== 'admin' && session.role !== 'teacher') return;
   if (name === 'attendance' && !attendanceClassesForUser().length && session.role !== 'admin' && session.role !== 'proprietor') return;
@@ -8848,7 +8856,7 @@ function attendanceCalendar(setOverride){
   if (start == null) return { error: 'The admin must first set the date the term began: Academic Records → Settings → "Term began", plus "Attendance out of" and the Vacation date.' };
   const endLimit = attParseDate(set.vacationDate);
   const total = parseInt(set.attendanceOutOf, 10) || 0;
-  const hol = attHolidaySet(set);
+  const hol = attHolidaySet(set), extra = new Set(Array.isArray(set.attExtraDays) ? set.attExtraDays : []);
   const sd = new Date(start).getUTCDay();
   const weekStart = sd === 0 ? start + ATT_DAY : (sd === 6 ? start + 2*ATT_DAY : start - (sd - 1) * ATT_DAY);
   const weeks = [];
@@ -8863,6 +8871,7 @@ function attendanceCalendar(setOverride){
       else if (endLimit != null && t > endLimit) status = 'after';
       else if (hol.has(ds)) status = 'holiday';
       else if (total && count >= total) status = 'after';
+      if (status === 'after' && extra.has(ds)) status = 'school';
       if (status === 'school') count++;
       days.push({ date: ds, status, dayName: ['Mon','Tue','Wed','Thu','Fri'][i] });
     }
@@ -8902,7 +8911,7 @@ function attInTerm(date){
   const set = DATA.academic.settings, s = attParseDate(set.termStart), e = attParseDate(set.vacationDate), d = attParseDate(date);
   if (d == null) return false;
   if (s != null && d < s) return false;
-  if (e != null && (s == null || e >= s) && d > e) return false;   // a leftover vacation date from an earlier term must not hide this term's register
+  if (e != null && (s == null || e >= s) && d > e && (set.attExtraDays || []).indexOf(String(date).slice(0, 10)) < 0) return false;   // a leftover vacation date from an earlier term must not hide this term's register
   return true;
 }
 // Present days / days recorded for one student across the register (current term only)
@@ -8921,6 +8930,7 @@ function reportAttendance(s, set, opts){
     const t = studentAttendanceCount(s.studentId);
     if (t.recorded > 0){
       let outOf = set.attendanceOutOf;
+      if (outOf && parseInt(outOf, 10)) outOf = String(parseInt(outOf, 10) + ((Array.isArray(set.attExtraDays) ? set.attExtraDays : []).length));
       if (!outOf){ const c = attendanceCalendar(set); outOf = (!c.error && set.vacationDate) ? c.totalDays : t.recorded; }
       return { present: String(t.present), outOf: String(outOf) };
     }
@@ -9051,7 +9061,7 @@ function attWhoPick(id){ attWho.sid = id; attWhoRefresh(); }
 function attWhoToggle(){ attWho.open = !attWho.open; attWhoMount(); }
 
 /* ---- Admin only: Creche attendance switch + empty register to print for hand ticking ---- */
-const attCr = { cls: '', week: 'all' };
+const attCr = { cls: 'all', from: 0, to: 999 };
 function attCrSet(on){
   if (!attWhoAdmin()) return;
   const st = DATA.academic.settings = DATA.academic.settings || {};
@@ -9059,43 +9069,68 @@ function attCrSet(on){
   toast(on ? 'Creche attendance is ON. Creche now shows in the Attendance page.' : 'Creche attendance is OFF. Creche is hidden from the Attendance page.');
   renderAttendance();
 }
-function attCrClasses(){ return [...new Set((DATA.students || []).filter(s => (!s.status || s.status === 'active') && noReportClass(s.class)).map(s => s.class))].sort((a,b) => String(a).localeCompare(String(b), undefined, {numeric:true})); }
+function attExtraToggle(date, on){
+  if (!attWhoAdmin()) return;
+  const st = DATA.academic.settings = DATA.academic.settings || {};
+  const a = (Array.isArray(st.attExtraDays) ? st.attExtraDays : []).filter(d => d !== date); if (on) a.push(date);
+  st.attExtraDays = a.sort(); markMetaDirty('academicSettings'); saveData();
+  toast(on ? attPretty(date) + ' is now a school day: attendance can be marked and it counts in the term total.' : attPretty(date) + ' is a vacation day again.');
+  renderAttendance();
+}
+function attAllClasses(){ const seen = new Set(), out = []; (DATA.students || []).filter(s => !s.status || s.status === 'active').forEach(s => { const c = s.class; if (!c) return; const k = attClassKey(c); if (!seen.has(k)){ seen.add(k); out.push(c); } }); return out.sort((a,b) => String(a).localeCompare(String(b), undefined, {numeric:true})); }
 function attCrMount(){
   const root = document.getElementById('attendance-content'); if (!root) return;
   const old = document.getElementById('att-cr'); if (old) old.remove();
   if (!attWhoAdmin()) return;
-  const cls = attCrClasses(); if (!cls.length) return;
-  if (!attCr.cls || !cls.includes(attCr.cls)) attCr.cls = cls[0];
+  const set = DATA.academic.settings || {}, cls = attAllClasses(); if (!cls.length) return;
+  if (attCr.cls !== 'all' && !cls.includes(attCr.cls)) attCr.cls = 'all';
   const on = attCrecheOn(), cal = attendanceCalendar(), ok = cal && !cal.error;
-  const weeks = ok ? cal.weeks.map((w, i) => '<option value="' + i + '"' + (String(attCr.week) === String(i) ? ' selected' : '') + '>Week ' + (i + 1) + (w[0] ? ' (' + attPretty(w[0].date) + ')' : '') + '</option>').join('') : '';
+  const hasCreche = cls.some(c => noReportClass(c));
+  let after = '';
+  if (ok){
+    const raw = attendanceCalendar(Object.assign({}, set, { attExtraDays: [] })), ex = new Set(set.attExtraDays || []);
+    const list = []; raw.weeks.forEach(w => w.forEach(d => { if (d.status === 'after') list.push(d); }));
+    if (list.length) after = '<div style="margin-top:12px;"><b>Days after the vacation date</b><div class="hint" style="margin:2px 0 6px;">Tick a day the children still come (vacation party, closing day). It then opens for marking and is added to the term total. Leave it unticked and it stays a vacation day.</div><div style="display:flex;gap:8px;flex-wrap:wrap;">' + list.map(d => '<label style="display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:7px 10px;margin:0;font-weight:600;"><input type="checkbox" style="width:auto;" ' + (ex.has(d.date) ? 'checked ' : '') + 'onchange="attExtraToggle(\'' + d.date + '\',this.checked)"> ' + d.dayName + ' ' + attPretty(d.date) + '</label>').join('') + '</div></div>';
+  }
+  const wopts = ok ? cal.weeks.map((w, i) => '<option value="' + i + '">Week ' + (i + 1) + '</option>').join('') : '';
+  const sel = (id, val) => wopts.replace('value="' + val + '"', 'value="' + val + '" selected');
   const d = document.createElement('div'); d.className = 'panel'; d.id = 'att-cr';
-  d.innerHTML = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div style="font-weight:800;">Creche attendance <span class="hint" style="margin:0 0 0 6px;font-weight:500;">admin only</span></div>'
-    + '<span class="pill" style="background:' + (on ? '#e4efe7;color:#2f6b4f' : '#f6e4e1;color:#a83232') + ';padding:3px 10px;border-radius:99px;font-weight:700;font-size:12px;">' + (on ? 'ON - taken in the system' : 'OFF - paper register') + '</span>'
-    + '<button class="btn btn-sm ' + (on ? '' : 'btn-solid') + '" onclick="attCrSet(' + (on ? 'false' : 'true') + ')">' + (on ? 'Turn off' : 'Turn on') + '</button></div>'
-    + '<p class="hint" style="margin:8px 0 0;">' + (on ? 'The Creche teacher (and you) can mark Creche in the Attendance page like any class. Children marked present are billed for feeding at the feeding rate, the same as other classes.' : 'Creche is hidden from the Attendance page. The teacher marks a paper register. Print an empty one below, or turn this on to use the system.') + '</p>'
-    + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px;">'
-    + (cls.length > 1 ? '<div class="field" style="margin:0;"><label>Class</label><select onchange="attCr.cls=this.value" style="padding:7px;">' + cls.map(c => '<option value="' + escapeHtml(c) + '"' + (c === attCr.cls ? ' selected' : '') + '>' + escapeHtml(c) + '</option>').join('') + '</select></div>' : '')
-    + (ok ? '<div class="field" style="margin:0;"><label>Which week</label><select onchange="attCr.week=this.value" style="padding:7px;"><option value="all"' + (attCr.week === 'all' ? ' selected' : '') + '>Whole term (one page per week)</option>' + weeks + '</select></div>' : '')
-    + '<button class="btn btn-sm btn-solid" ' + (ok ? '' : 'disabled ') + 'onclick="attCrPrint()">Print empty register</button></div>'
-    + (ok ? '' : '<p class="hint" style="margin:8px 0 0;">Set the term dates first (Academic Records &rarr; Settings) so the weeks can be listed.</p>');
+  d.innerHTML = '<div style="font-weight:800;">Attendance tools <span class="hint" style="margin:0 0 0 6px;font-weight:500;">admin only</span></div>'
+    + after
+    + '<div style="margin-top:12px;"><b>Print empty registers for manual checking</b><div class="hint" style="margin:2px 0 6px;">Names filled in, boxes empty. Five weeks on each page.</div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;"><div class="field" style="margin:0;"><label>Class</label><select onchange="attCr.cls=this.value" style="padding:7px;"><option value="all"' + (attCr.cls === 'all' ? ' selected' : '') + '>All classes</option>' + cls.map(c => '<option value="' + escapeHtml(c) + '"' + (c === attCr.cls ? ' selected' : '') + '>' + escapeHtml(c) + '</option>').join('') + '</select></div>'
+    + (ok ? '<div class="field" style="margin:0;"><label>From week</label><select onchange="attCr.from=+this.value" style="padding:7px;">' + sel('f', Math.min(attCr.from, cal.weeks.length - 1)) + '</select></div><div class="field" style="margin:0;"><label>To week</label><select onchange="attCr.to=+this.value" style="padding:7px;">' + sel('t', Math.min(attCr.to, cal.weeks.length - 1)) + '</select></div>' : '')
+    + '<button class="btn btn-sm btn-solid" ' + (ok ? '' : 'disabled ') + 'onclick="attRegPrint()">Print empty registers</button></div>'
+    + (ok ? '' : '<p class="hint" style="margin:8px 0 0;">Set the term dates first (Academic Records &rarr; Settings) so the weeks can be listed.</p>') + '</div>'
+    + (hasCreche ? '<div style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><b>Creche attendance</b><span class="pill" style="background:' + (on ? '#e4efe7;color:#2f6b4f' : '#f6e4e1;color:#a83232') + ';padding:3px 10px;border-radius:99px;font-weight:700;font-size:12px;">' + (on ? 'ON - taken in the system' : 'OFF - paper register') + '</span><button class="btn btn-sm ' + (on ? '' : 'btn-solid') + '" onclick="attCrSet(' + (on ? 'false' : 'true') + ')">' + (on ? 'Turn off' : 'Turn on') + '</button></div><p class="hint" style="margin:6px 0 0;">' + (on ? 'Creche is marked in the Attendance page like any class; present children are billed for feeding.' : 'Creche is hidden from the Attendance page. Print its empty register above, or turn this on.') + '</p>' : '');
   const who = document.getElementById('att-who');
   if (who && who.nextSibling) root.insertBefore(d, who.nextSibling); else root.insertBefore(d, root.firstChild);
 }
-function attCrRegHtml(cls, wk, wi, total, set){
-  const roster = attRoster(cls), days = wk;
-  const head = days.map(d => '<th>' + d.dayName + '<br><small>' + attPretty(d.date) + '</small>' + (d.status !== 'school' ? '<br><small>' + (d.status === 'holiday' ? 'Holiday' : d.status === 'after' ? 'Vacation' : '') + '</small>' : '') + '</th>').join('');
-  const rows = roster.map((s, i) => '<tr><td class="n">' + (i + 1) + '</td><td class="nm">' + escapeHtml(s.name) + '</td>' + days.map(d => '<td' + (d.status !== 'school' ? ' class="x"' : '') + '></td>').join('') + '<td></td></tr>').join('');
+/* 5 weeks (25 school days) across one A4 page, names down the side */
+function attRegPageHtml(cls, chunk, roster, rowStart, pageNo, pages, set){
+  const total = (DATA.academic && DATA.academic.settings && DATA.academic.settings.term) || '';
   const termTxt = set.term ? 'Term ' + String(set.term).replace(/^term\s*/i, '') + (set.year ? ', ' + set.year : '') : '';
-  return '<div class="cr-regpg"><div class="rh"><b>' + escapeHtml(DATA.meta.schoolName || '') + '</b><div>ATTENDANCE REGISTER &mdash; ' + escapeHtml(cls) + '</div><div>' + escapeHtml(termTxt) + ' &middot; Week ' + (wi + 1) + ' of ' + total + '</div></div>'
-    + '<table class="cr-regtb"><thead><tr><th class="n">#</th><th class="nm">Name</th>' + head + '<th>Days<br>present</th></tr></thead><tbody>' + rows + '</tbody></table>'
-    + '<div class="rf">Tick &#10004; if present, leave empty or mark &times; if absent. Class teacher: ______________________</div></div>';
+  let h1 = '', h2 = '', cols = '';
+  chunk.forEach(w => { const wi = w.idx; h1 += '<th colspan="5" class="wk">Week ' + (wi + 1) + '<br><small>' + attPretty(w.days[0].date).replace(/[- ]20\d\d$/, '') + ' &ndash; ' + attPretty(w.days[4].date).replace(/[- ]20\d\d$/, '') + '</small></th>';
+    w.days.forEach(d => { h2 += '<th class="dy' + (d.status !== 'school' ? ' x' : '') + '">' + d.dayName[0] + '<br><small>' + d.date.slice(8, 10) + '</small></th>'; }); });
+  const rows = roster.map((s, i) => '<tr><td class="n">' + (rowStart + i + 1) + '</td><td class="nm">' + escapeHtml(s.name) + '</td>' + chunk.map(w => w.days.map(d => '<td' + (d.status !== 'school' ? ' class="x"' : '') + '></td>').join('')).join('') + '<td></td></tr>').join('');
+  return '<div class="cr-regpg"><div class="rh"><b>' + escapeHtml(DATA.meta.schoolName || '') + '</b><div>ATTENDANCE REGISTER &mdash; ' + escapeHtml(cls) + ' <span style="font-weight:400">&middot; ' + escapeHtml(termTxt) + '</span></div></div>'
+    + '<table class="cr-regtb five"><thead><tr><th rowspan="2" class="n">#</th><th rowspan="2" class="nm">Name</th>' + h1 + '<th rowspan="2" class="tt">Total</th></tr><tr>' + h2 + '</tr></thead><tbody>' + rows + '</tbody></table>'
+    + '<div class="rf">Tick &#10004; present, &times; absent. Shaded days = holiday / vacation. &nbsp; Class teacher: ____________________ &nbsp; Page ' + pageNo + ' of ' + pages + '</div></div>';
 }
-function attCrPrint(){
+function attRegPrint(){
   const cal = attendanceCalendar(); if (!cal || cal.error){ toast('Set the term dates first.'); return; }
-  const set = (DATA.academic && DATA.academic.settings) || {};
-  const idx = attCr.week === 'all' ? cal.weeks.map((w, i) => i) : [parseInt(attCr.week) || 0];
-  const html = idx.map(i => attCrRegHtml(attCr.cls, cal.weeks[i], i, cal.weeks.length, set)).join('');
-  crPrintHtml(html);
+  const set = DATA.academic.settings || {};
+  const from = Math.max(0, Math.min(attCr.from, cal.weeks.length - 1)), to = Math.max(from, Math.min(attCr.to, cal.weeks.length - 1));
+  const weeks = []; for (let i = from; i <= to; i++) weeks.push({ idx: i, days: cal.weeks[i] });
+  const chunks = []; for (let i = 0; i < weeks.length; i += 5) chunks.push(weeks.slice(i, i + 5));
+  const classes = attCr.cls === 'all' ? attAllClasses() : [attCr.cls];
+  const PER = 30, pagesHtml = [];
+  classes.forEach(c => { const roster = attRoster(c); if (!roster.length) return; const rp = []; for (let i = 0; i < roster.length; i += PER) rp.push(roster.slice(i, i + PER));
+    const pages = chunks.length * rp.length; let n = 0;
+    chunks.forEach(ch => rp.forEach((r, ri) => { n++; pagesHtml.push(attRegPageHtml(c, ch, r, ri * PER, n, pages, set)); })); });
+  if (!pagesHtml.length){ toast('No children in that class yet.'); return; }
+  crPrintHtml(pagesHtml.join(''));
 }
 function attWhoMount(){
   const root = document.getElementById('attendance-content'); if (!root) return;
@@ -9174,6 +9209,7 @@ function crecheClassesForUser(){
 }
 function crecheNav(){
   try{ anNav(); }catch(e){}
+  try{ const ab = document.querySelector('.nav-item[data-view="academic"]'); if (ab && acCrecheOnly()){ ab.classList.remove('admin-only'); ab.style.display = ''; ab.textContent = 'Creche Report'; } }catch(e){}
   const b = document.getElementById('nav-crechefeed'); if (!b) return;
   let ok = false;
   try{ ok = crecheClassesForUser().length > 0 && (session.role === 'admin' || session.role === 'proprietor' || session.role === 'cashier' || accessAllows('crechefeed')); }catch(e){}
@@ -9197,7 +9233,6 @@ function renderCrecheFeed(){
   const classes = crecheClassesForUser();
   if (!classes.length){ root.innerHTML = '<div class="panel"><p class="hint" style="margin:0;">There is no Creche class with students yet, or this page is not open to you.</p></div>'; return; }
   if (!crecheState.cls || !classes.includes(crecheState.cls)) crecheState.cls = classes[0];
-  if (crecheState.tab === 'report'){ root.innerHTML = crTabs() + crReportPanel(); return; }
   if (!crecheState.date) crecheState.date = todayStr();
   const date = crecheState.date, rec = crecheRec(date, false), ck = attClassKey(crecheState.cls);
   const roster = crecheRoster(), present = new Set((rec && rec.present) || []);
@@ -9206,7 +9241,7 @@ function renderCrecheFeed(){
     if (s.noFeeding) return '<tr style="opacity:.55;"><td class="att-n">' + (i+1) + '</td><td class="att-s">' + escapeHtml(s.name) + '</td><td style="text-align:center;" colspan="2"><em>Not on feeding</em></td></tr>';
     return '<tr><td class="att-n">' + (i+1) + '</td><td class="att-s">' + escapeHtml(s.name) + '</td><td style="text-align:center;"><input type="checkbox" style="width:22px;height:22px;" ' + (present.has(s.id) ? 'checked ' : '') + 'onchange="crecheToggle(\'' + s.id + '\', this.checked)"></td><td class="num-cell">' + crecheDaysOf(s.id, ck) + '</td></tr>';
   }).join('');
-  root.innerHTML = crTabs() + '<div class="panel"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">'
+  root.innerHTML = '<div class="panel"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">'
     + '<div class="field" style="margin:0;"><label for="cf-class">Class</label><select id="cf-class" onchange="crecheState.cls=this.value;renderCrecheFeed()">' + classes.map(c => '<option value="' + escapeHtml(c) + '"' + (c === crecheState.cls ? ' selected' : '') + '>' + escapeHtml(c) + '</option>').join('') + '</select></div>'
     + '<div class="field" style="margin:0;"><label for="cf-date">Date</label><input type="date" id="cf-date" value="' + date + '" max="' + todayStr() + '" onchange="crecheState.date=this.value||todayStr();renderCrecheFeed()"></div>'
     + '<button class="btn btn-sm" onclick="crecheAll(true)">Tick everyone</button><button class="btn btn-sm" onclick="crecheAll(false)">Clear all</button></div>'
@@ -9263,21 +9298,18 @@ function crAllItems(id, val){
   crPut(st, c => { CR_ITEMS.forEach(i => { if (val) c.r[i.id] = val; else delete c.r[i.id]; }); });
   crRefreshOpen();
 }
-function crRefreshOpen(){ const sc = document.getElementById('cr-scroll'); const y = window.scrollY; renderCrecheFeed(); window.scrollTo(0, y); }
+function crRender(){ renderAcStudentList(); }
+function crRefreshOpen(){ const y = window.scrollY; crRender(); window.scrollTo(0, y); }
 function crPupils(){ return crecheRoster(); }
-function crOpen(id){ crecheState.open = id; renderCrecheFeed(); window.scrollTo(0, 0); }
+function crOpen(id){ crecheState.open = id; crRender(); window.scrollTo(0, 0); }
 function crStep(d){
   const list = crPupils(), i = list.findIndex(s => s.id === crecheState.open), j = i + d;
-  if (i < 0 || j < 0 || j >= list.length) return; crecheState.open = list[j].id; renderCrecheFeed(); window.scrollTo(0, 0);
+  if (i < 0 || j < 0 || j >= list.length) return; crecheState.open = list[j].id; crRender(); window.scrollTo(0, 0);
 }
 function crReportPanel(){
-  const classes = crecheClassesForUser();
-  if (!crecheState.cls || !classes.includes(crecheState.cls)) crecheState.cls = classes[0];
   const set = (DATA.academic && DATA.academic.settings) || {}, list = crPupils();
-  const head = '<div class="panel"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">'
-    + '<div class="field" style="margin:0;"><label for="cf-class">Class</label><select id="cf-class" onchange="crecheState.cls=this.value;crecheState.open=\'\';renderCrecheFeed()">' + classes.map(c => '<option value="' + escapeHtml(c) + '"' + (c === crecheState.cls ? ' selected' : '') + '>' + escapeHtml(c) + '</option>').join('') + '</select></div>'
-    + '<div class="hint" style="margin:0;flex:1;min-width:200px;">Term: <b>' + escapeHtml((set.term ? 'Term ' + String(set.term).replace(/^term\s*/i, '') : 'not set') + (set.year ? ', ' + set.year : '')) + '</b> &middot; Vacation: <b>' + (set.vacationDate ? fmtDateLong(set.vacationDate) : 'not set') + '</b> &middot; Re-opening: <b>' + (set.reopeningDate ? fmtDateLong(set.reopeningDate) : 'not set') + '</b><br>These come from Academic Records &rarr; Settings.</div></div></div>';
-  if (!list.length) return head + '<div class="panel"><p class="hint" style="margin:0;">No children in this class yet.</p></div>';
+  const head = '<div class="panel" style="margin:0 0 12px;"><div class="hint" style="margin:0;"><b>' + escapeHtml(crecheState.cls) + ' &middot; Nursery terminal report.</b> Term: <b>' + escapeHtml((set.term ? 'Term ' + String(set.term).replace(/^term\s*/i, '') : 'not set') + (set.year ? ', ' + set.year : '')) + '</b> &middot; Vacation: <b>' + (set.vacationDate ? fmtDateLong(set.vacationDate) : 'not set') + '</b> &middot; Re-opening: <b>' + (set.reopeningDate ? fmtDateLong(set.reopeningDate) : 'not set') + '</b> (from Report Settings).</div></div>';
+  if (!list.length) return head + '<p class="hint">No children in this class yet.</p>';
   const open = crecheState.open && list.find(s => s.id === crecheState.open);
   if (open) return head + crEditPanel(open, list);
   const rows = list.map((s, i) => { const n = crProgress(s), tot = CR_ITEMS.length;
@@ -9290,7 +9322,7 @@ function crEditPanel(s, list){
   const promo = g.promoted || promotedToFor(s, s.class, set.term) || '';
   const rows = CR_SECTIONS.map((sec, si) => '<div class="crx-sec">' + sec.t + '</div>' + sec.items.map((t, ii) => { const id = 'c' + si + '_' + ii, v = g.r[id];
     return '<div class="crx-row"><div class="crx-q">' + escapeHtml(t) + '</div><div class="crx-b">' + [1,2,3,4].map(n => '<button class="crx-n' + (v === n ? ' on' : '') + '" onclick="crTick(\'' + s.id + '\',\'' + id + '\',' + n + ')" aria-label="' + CR_KEY[n] + '">' + n + '</button>').join('') + '</div></div>'; }).join('')).join('');
-  return '<div class="panel"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><button class="btn btn-sm" onclick="crecheState.open=\'\';renderCrecheFeed()">&larr; All children</button>'
+  return '<div class="panel"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><button class="btn btn-sm" onclick="crecheState.open=\'\';crRender()">&larr; All children</button>'
     + '<div style="flex:1;min-width:160px;"><b style="font-size:17px;">' + escapeHtml(s.name) + '</b><div class="hint" style="margin:0;">' + (idx + 1) + ' of ' + list.length + ' &middot; ' + crProgress(s) + ' of ' + CR_ITEMS.length + ' ticked</div></div>'
     + '<button class="btn btn-sm" onclick="crStep(-1)"' + (idx <= 0 ? ' disabled' : '') + '>&lsaquo; Previous</button><button class="btn btn-sm" onclick="crStep(1)"' + (idx >= list.length - 1 ? ' disabled' : '') + '>Next &rsaquo;</button><button class="btn btn-sm btn-solid" onclick="crPrint(\'' + s.id + '\')">Print</button></div>'
     + '<div class="crx-key"><b>Key:</b> 1 Excellent &middot; 2 Very Good &middot; 3 Good &middot; 4 Need Time and Attention. Tap a number to tick, tap it again to clear.</div>'
@@ -9528,8 +9560,10 @@ function showAcTab(tab){
   if (tab === 'settings') loadAcSettingsForm();
   if (tab === 'mocks') renderMocksTab();
 }
+function acCrecheOnly(){ try{ return session.role === 'teacher' && !!session.teacherId && !session.assistant && !(session.access && session.access.has('academic')) && crecheClassesForUser().length > 0; }catch(e){ return false; } }
 function renderAcademic(){
   populateAcClassDropdown();
+  if (acCrecheOnly()){ document.querySelectorAll('.ac-tab').forEach(b => { b.style.display = b.dataset.actab === 'cards' ? '' : 'none'; }); const pp = document.getElementById('ac-pub-panel'); if (pp) pp.style.display = 'none'; showAcTab('cards'); const sel = document.getElementById('ac-card-class'); if (sel && sel.options.length > 1 && !sel.value){ sel.selectedIndex = 1; renderAcStudentList(); } } else { document.querySelectorAll('.ac-tab').forEach(b => { b.style.display = ''; }); const pp = document.getElementById('ac-pub-panel'); if (pp) pp.style.display = ''; }
   loadAcSettingsForm();
   document.getElementById('ac-sheet-picker').innerHTML = '';
   document.getElementById('ac-import-preview').innerHTML = '';
@@ -9587,6 +9621,7 @@ function saveAcSettings(){
     holidays: document.getElementById('ac-set-holidays').value.split(/[\s,;]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)),
     subjExcl: (DATA.academic.settings && DATA.academic.settings.subjExcl) || {},
     crecheAtt: !!(DATA.academic.settings && DATA.academic.settings.crecheAtt),
+    attExtraDays: (DATA.academic.settings && DATA.academic.settings.attExtraDays) || [],
     feeIncrease: parseFloat(document.getElementById('ac-set-feeinc').value)||0,
     feeIncDept: (() => { const o = {}; ['pre', 'pri', 'jhs'].forEach(d => { const raw = document.getElementById('ac-set-feeinc-' + d).value.trim(); o[d] = raw === '' ? '' : Math.max(0, parseFloat(raw) || 0); }); return o; })(),
     showFeeNote: document.getElementById('ac-set-feenote').checked,
@@ -9942,7 +9977,9 @@ function populateAcClassDropdown(){
       const c = DATA.academic.classes[k];
       return `<option value="${escapeHtml(k)}">${escapeHtml(c.level)} — ${escapeHtml(c.class)} (${c.students.length})</option>`;
     }).join('');
-  if (keys.includes(current)) sel.value = current;
+  try{ crecheClassesForUser().forEach(c => { sel.insertAdjacentHTML('beforeend', '<option value="CR|' + escapeHtml(c) + '">Creche &mdash; ' + escapeHtml(c) + ' (' + attRoster(c).length + ')</option>'); }); }catch(e){}
+  if (acCrecheOnly()){ [...sel.options].forEach(o => { if (o.value && o.value.indexOf('CR|') !== 0) o.remove(); }); }
+  if ([...sel.options].some(o => o.value === current)) sel.value = current;
 }
 
 function rankDescending(values){
@@ -9987,6 +10024,7 @@ function renderAcStudentList(){
   const printAllBtn = document.getElementById('ac-print-all-btn');
   document.getElementById('ac-card-preview').innerHTML = '';
   if (!key){ wrap.innerHTML=''; printAllBtn.style.display='none'; return; }
+  if (String(key).indexOf('CR|') === 0){ if (crecheState.cls !== key.slice(3)){ crecheState.cls = key.slice(3); crecheState.open = ''; } printAllBtn.style.display = 'none'; wrap.innerHTML = crReportPanel(); return; }
   const stats = computeAcClassStats(key);
   printAllBtn.style.display = 'inline-block';
   const rows = stats.class.students.map((s,i) => `
@@ -14145,7 +14183,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.16-b';
+const APP_VERSION = '2026.12.16-c';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
@@ -15459,6 +15497,7 @@ function accessAllows(name){
   const isT = !!session.teacherId && (DATA.teachers || []).some(t => t.id === session.teacherId);
   if (isT && TEACHER_OWN.indexOf(name) >= 0) return true;
   if (name === 'crechefeed' && crecheClassesForUser().length) return true;
+  if (name === 'academic' && isT && acCrecheOnly()) return true;
   return session.access.has(name);
 }
 function accessHome(){
@@ -15821,7 +15860,7 @@ function pubSnapshot(key, studentId, css){
 function pubOwing(main){ if (!main) return false; const st = studentStats(main); return st.feeKnown && st.balance > 0; }
 function pubKeys(which){
   if (which === 'all') return Object.keys(DATA.academic.classes || {}).filter(k => !noReportClass((DATA.academic.classes[k] || {}).class));
-  const k = document.getElementById('ac-card-class').value; return k ? [k] : [];
+  const k = document.getElementById('ac-card-class').value; return (k && String(k).indexOf('CR|') !== 0) ? [k] : [];
 }
 function pubMsg(html, bad){ const el = document.getElementById('ac-pub-msg'); if (el) el.innerHTML = html ? '<div class="' + (bad ? 'gate-error' : 'hint') + '" style="margin:8px 0;">' + html + '</div>' : ''; }
 async function pubRun(which){
