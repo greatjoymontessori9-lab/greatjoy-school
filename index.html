@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.16-c';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.16-e';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -3833,8 +3833,9 @@ function msgTile(ico, title, sub, click, badge, col){
 (function(){ try{ const st = document.createElement('style'); st.textContent = '.msg-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:6px}.msg-tile{position:relative;text-align:left;display:flex;flex-direction:column;gap:6px;padding:18px;border:1px solid var(--line);background:#fff;border-radius:22px;cursor:pointer;font:inherit;color:inherit;box-shadow:0 1px 2px rgba(15,23,42,.04),0 12px 32px rgba(15,23,42,.08);transition:transform .18s}.msg-tile:hover{transform:translateY(-3px)}.msg-tile .mt-ico{width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px;color:#fff}.msg-tile .mt-t{font-weight:700;font-size:16px}.msg-tile .mt-s{font-size:13px;opacity:.7}.msg-tile .mt-b{position:absolute;top:14px;right:14px;background:#dc2626;color:#fff;border-radius:999px;font-size:12px;font-weight:700;padding:3px 10px}.msg-back{margin-bottom:12px}.msg-pager{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:10px}.msg-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}.msg-card{border:1px solid var(--line);border-radius:18px;padding:14px;background:#fff;display:flex;flex-direction:column;gap:6px}.msg-card .mc-n{font-weight:700}.msg-card .mc-b{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}'; document.head.appendChild(st); }catch(e){} })();
 function msgTab(k){ MSG_TAB = k; renderMessages(); }
 function msgGo(k){ MSG_TAB = k; if (k === 'inbox') MSG_SEC = 'inbox'; showView('messages'); }
-function msgCanParents(){ const ct = ((getTeacherObj() || {}).allocations || []).some(a => a.subject === '*'); if (session.access) return session.access.has('messages-p') || ct; return session.role !== 'teacher' || ct; }
-function renderMessages(){
+function msgCanParents(){ if (parentLockOn()) return false; const ct = ((getTeacherObj() || {}).allocations || []).some(a => a.subject === '*'); if (session.access) return session.access.has('messages-p') || ct; return session.role !== 'teacher' || ct; }
+function renderMessages(){ renderMessages0(); try{ pcNotice(); }catch(e){} }
+function renderMessages0(){
   const root = document.getElementById('msg-root'); if (!root) return;
   const me = msgMe(), isAdmin = me.kind === 'admin';
   if (MSG_TAB === 'parents' && !msgCanParents()) MSG_TAB = 'inbox';
@@ -4216,6 +4217,7 @@ async function parGwStatus(){
 }
 async function parRender(){
   const root = document.getElementById('par-root'); if (!root) return;
+  if (parentLockOn()){ root.innerHTML = '<div class="panel"><b>Messages to parents are locked.</b><div class="hint">This protects parents from scam calls. The admin can unlock it from the top of the Messages page.</div></div>'; return; }
   if (PAR.gw === null) await parGwStatus();
   const classes = [...new Set(DATA.students.filter(s => !s.status || s.status === 'active').map(s => s.class).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
   const aud = parAudience();
@@ -4274,7 +4276,7 @@ function parSelAll(on){ PAR.sel = new Set(on ? parAudience().filter(s => intlPho
 function parChosen(){ const ids = PAR.sel || new Set(); return parAudience().filter(s => ids.has(s.id) && intlPhone(s.guardianPhone)); }
 function parNote(t){ const n = document.getElementById('par-note'); if (n) n.innerHTML = t; }
 function parMsg(){ return (document.getElementById('par-text') || {}).value || ''; }
-function parBulkSms(){
+function parBulkSms(){ if (parentLockOn()){ toast('Messages to parents are locked.'); return; }
   const ch = parChosen(); if (!ch.length) return parNote('Tick at least one parent first.'); if (!parMsg().trim()) return parNote('Type the message first.');
   const same = !/\{(pupil|balance|class|parent)\}/.test(parMsg());
   if (!same){ return parNote('This message is personal for each pupil, so use the SMS button on each row, or "Send with SMS gateway". (A plain message without {pupil} / {balance} can go to many parents at once.)'); }
@@ -4282,18 +4284,18 @@ function parBulkSms(){
   const batches = []; for (let i = 0; i < nums.length; i += 20) batches.push(nums.slice(i, i + 20));
   parNote('Your phone can take about 20 numbers at a time. Tap each batch to open your SMS app: ' + batches.map((b, i) => '<a class="btn btn-sm" href="' + smsLink(b, text) + '">Batch ' + (i + 1) + ' (' + b.length + ')</a>').join(' '));
 }
-function parWaNext(){
+function parWaNext(){ if (parentLockOn()){ toast('Messages to parents are locked.'); return; }
   const ch = parChosen().filter(s => !PAR.sent[s.id]); if (!parMsg().trim()) return parNote('Type the message first.');
   if (!ch.length) return parNote('Everyone ticked has been opened. Untick or tick again to resend.');
   const s = ch[0]; PAR.sent[s.id] = 1; window.open(waLink(s.guardianPhone, parFill(parMsg(), s)), '_blank');
   parNote('Opened WhatsApp for ' + escapeHtml(s.name) + '\'s parent. ' + (ch.length - 1) + ' left: tap "WhatsApp: next parent" again.');
 }
-function parCopy(){
+function parCopy(){ if (parentLockOn()){ toast('Messages to parents are locked.'); return; }
   const ch = parChosen(), list = (ch.length ? ch : parAudience()).map(s => intlPhone(s.guardianPhone)).filter(Boolean);
   const txt = [...new Set(list)].join(',');
   (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => parNote(list.length + ' numbers copied. Paste them into any bulk SMS service.'), () => { prompt('Copy these numbers:', txt); });
 }
-function parCsv(){
+function parCsv(){ if (parentLockOn()){ toast('Messages to parents are locked.'); return; }
   const ch = parChosen(), list = ch.length ? ch : parAudience();
   const rows = [['Class', 'Pupil', 'Parent', 'Phone', 'International']].concat(list.map(s => [s.class, s.name, s.guardianName || '', s.guardianPhone || '', intlPhone(s.guardianPhone)]));
   const csv = rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
@@ -6040,7 +6042,7 @@ function stuMiniInfo(s){
   const bits = [];
   bits.push(s.photo ? '📷' : '<span title="No photo" style="opacity:.45;">📷✗</span>');
   if (p) bits.push('🎂 ' + (+p[3]) + ' ' + M[+p[2] - 1]);
-  const ph = String(s.guardianPhone || '').trim(); if (ph) bits.push('📞 ' + escapeHtml(ph));
+  const ph = canSeeParentContact() ? String(s.guardianPhone || '').trim() : ''; if (ph) bits.push('📞 ' + escapeHtml(ph));
   return '<div style="font-size:10.5px;color:var(--muted,#777);margin-top:2px;">' + bits.join(' &nbsp; ') + '</div>';
 }
 function feePlanCell(s, st){
@@ -6098,6 +6100,7 @@ function openStudentModal(id){
     document.getElementById('student-modal-guardian-phone').value = s.guardianPhone || '';
     document.getElementById('student-modal-guardian-email').value = s.guardianEmail || '';
     document.getElementById('student-modal-address').value = s.address || '';
+    ['student-modal-guardian-phone','student-modal-guardian-email','student-modal-address','student-modal-emerg-phone'].forEach(id => { const el = document.getElementById(id); if (el && el.closest('.field')) el.closest('.field').style.display = canSeeParentContact() ? '' : 'none'; });
     document.getElementById('student-modal-emerg-name').value = s.emergencyName || '';
     document.getElementById('student-modal-emerg-phone').value = s.emergencyPhone || '';
     document.getElementById('student-modal-medical').value = s.medical || '';
@@ -6134,6 +6137,7 @@ function saveStudentModal(){
     medical: document.getElementById('student-modal-medical').value.trim(),
     notes: document.getElementById('student-modal-notes').value.trim()
   };
+  if (!canSeeParentContact()){ const _o = DATA.students.find(x => x.id === id) || {}; ['guardianPhone','guardianEmail','address','emergencyPhone'].forEach(k => { extra[k] = _o[k] || ''; }); }
   const sameP = findSameStudent(name, cls, id || null);
   if (sameP){
     const v = parentVerdict(Object.assign({ id: id || '_new' }, extra), sameP);
@@ -8870,10 +8874,10 @@ function attendanceCalendar(setOverride){
       if (t < start) status = 'before';
       else if (endLimit != null && t > endLimit) status = 'after';
       else if (hol.has(ds)) status = 'holiday';
-      else if (total && count >= total) status = 'after';
+      else if (total && count >= total && !(endLimit != null && t === endLimit)) status = 'after';
       if (status === 'after' && extra.has(ds)) status = 'school';
       if (status === 'school') count++;
-      days.push({ date: ds, status, dayName: ['Mon','Tue','Wed','Thu','Fri'][i] });
+      days.push({ date: ds, status, dayName: ['Mon','Tue','Wed','Thu','Fri'][i], auto: status === 'school' && endLimit != null && t === endLimit });
     }
     weeks.push(days);
     const lastT = weekStart + (w*7 + 4) * ATT_DAY;
@@ -8884,6 +8888,24 @@ function attendanceCalendar(setOverride){
   }
   return { weeks, totalDays: count, start, end: endLimit };
 }
+/* ---- Parent protection: nobody messages parents (locked), and only admin/cashier see parent phone, email, address ---- */
+function parentLockOn(){ return !(DATA && DATA.academic && DATA.academic.settings && DATA.academic.settings.parentUnlock === true); }
+function canSeeParentContact(){ try{ return !session.assistant && (session.role === 'admin' || session.role === 'proprietor' || session.role === 'cashier'); }catch(e){ return false; } }
+function pcSetUnlock(on){
+  if (!(session.role === 'admin' && !session.assistant)) return;
+  if (on && !confirm('Unlock messages to parents? Only do this if you are sure. Parents have been receiving scam calls, so the lock protects them.')) return;
+  const st = DATA.academic.settings = DATA.academic.settings || {};
+  st.parentUnlock = !!on; markMetaDirty('academicSettings'); saveData();
+  toast(on ? 'Messages to parents are UNLOCKED.' : 'Messages to parents are LOCKED.'); renderMessages();
+}
+function pcNotice(){
+  const root = document.getElementById('msg-root'); if (!root || !(session.role === 'admin' && !session.assistant) || document.getElementById('pc-note')) return;
+  const lock = parentLockOn(), d = document.createElement('div'); d.id = 'pc-note'; d.className = 'panel';
+  d.style.cssText = 'border-left:5px solid ' + (lock ? '#1f7a4d' : '#b3202a') + ';';
+  d.innerHTML = '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><div style="flex:1;min-width:220px;"><b>' + (lock ? 'Messages to parents are LOCKED' : 'Messages to parents are UNLOCKED') + '</b><div class="hint" style="margin:2px 0 0;">' + (lock ? 'No one can send an SMS or WhatsApp to parents from the system. Teachers and assistants cannot see parents\' phone numbers, emails or addresses.' : 'The Parents tab is open to admin, cashier and anyone given Parent messages. Teachers still cannot see parent numbers.') + '</div></div><button class="btn btn-sm ' + (lock ? '' : 'btn-solid') + '" onclick="pcSetUnlock(' + (lock ? 'true' : 'false') + ')">' + (lock ? 'Unlock' : 'Lock again') + '</button></div>';
+  root.insertBefore(d, root.firstChild);
+}
+function attAutoDates(set){ const c = attendanceCalendar(set); const out = new Set(); if (c && !c.error) c.weeks.forEach(w => w.forEach(d => { if (d.auto) out.add(d.date); })); return out; }
 function attCrecheOn(){ return !!(DATA && DATA.academic && DATA.academic.settings && DATA.academic.settings.crecheAtt); }
 function attendanceClassesForUser(){
   if (!DATA) return [];
@@ -8917,11 +8939,13 @@ function attInTerm(date){
 // Present days / days recorded for one student across the register (current term only)
 function studentAttendanceCount(studentId){
   let present = 0, recorded = 0;
+  const autoD = attAutoDates();
   (DATA.attendance || []).forEach(r => {
-    if (!attInTerm(r.date)) return;
+    if (!attInTerm(r.date) || autoD.has(r.date)) return;
     if ((r.present || []).includes(studentId)){ present++; recorded++; }
     else if ((r.absent || []).includes(studentId)) recorded++;
   });
+  autoD.forEach(d => { if (attInTerm(d)){ present++; recorded++; } });
   return { present, recorded };
 }
 function reportAttendance(s, set, opts){
@@ -8930,7 +8954,7 @@ function reportAttendance(s, set, opts){
     const t = studentAttendanceCount(s.studentId);
     if (t.recorded > 0){
       let outOf = set.attendanceOutOf;
-      if (outOf && parseInt(outOf, 10)) outOf = String(parseInt(outOf, 10) + ((Array.isArray(set.attExtraDays) ? set.attExtraDays : []).length));
+      if (outOf && parseInt(outOf, 10)) outOf = String(parseInt(outOf, 10) + attAutoDates(set).size);
       if (!outOf){ const c = attendanceCalendar(set); outOf = (!c.error && set.vacationDate) ? c.totalDays : t.recorded; }
       return { present: String(t.present), outOf: String(outOf) };
     }
@@ -8968,7 +8992,7 @@ function renderAttendance0(){
   if (attState.week == null || attState.week >= cal.weeks.length) attState.week = attDefaultWeek(cal, recMap);
   const today = todayStr();
   const pills = cal.weeks.map((w, i) => {
-    const taken = w.some(d => d.status === 'school' && recMap[d.date]);
+    const taken = w.some(d => d.status === 'school' && (recMap[d.date] || d.auto));
     const isCur = w.some(d => d.date === today);
     return `<button class="btn btn-sm ${i===attState.week && attState.mode==='week' ? 'btn-solid':''}" style="${taken?'border-color:var(--green);':''}${isCur?'font-weight:800;':''}" onclick="attState.week=${i};attState.mode='week';renderAttendance()">Week ${i+1}${taken?' ✓':''}${w.every(d => d.status !== 'school') ? ' (vacation)' : ''}</button>`;
   }).join(' ');
@@ -8995,7 +9019,8 @@ function attWhoDayData(date, clsFilter){
   const taken = {}; recs.forEach(r => { taken[r.classKey] = r; });
   const classes = attendanceClassesForUser().filter(c => !clsFilter || attClassKey(c) === attClassKey(clsFilter));
   const rows = classes.map(c => {
-    const k = attClassKey(c), r = taken[k], roll = attRoster(c).length;
+    const k = attClassKey(c); let r = taken[k]; const roll = attRoster(c).length;
+    if (attAutoDates().has(date)) r = { present: attRoster(c).map(x => x.id), absent: [] };
     return { cls: c, roll, rec: r, present: r ? (r.present || []) : [], absent: r ? (r.absent || []) : [] };
   });
   return rows;
@@ -9025,6 +9050,7 @@ function attWhoStudentHtml(){
   const st = (DATA.students || []).find(x => x.id === attWho.sid); if (!st){ attWho.sid = ''; return h; }
   const pres = [], abs = [];
   (DATA.attendance || []).forEach(r => { if (r.feedOnly || !attInTerm(r.date)) return; if ((r.present || []).includes(st.id)) pres.push(r.date); else if ((r.absent || []).includes(st.id)) abs.push(r.date); });
+  attAutoDates().forEach(d => { if (attInTerm(d) && pres.indexOf(d) < 0) pres.push(d); });
   pres.sort(); abs.sort();
   const cal = attendanceCalendar(), outOf = (!cal.error && cal.totalDays) ? cal.totalDays : (parseInt(DATA.academic.settings.attendanceOutOf, 10) || (pres.length + abs.length));
   const pct = (pres.length + abs.length) ? Math.round(pres.length / (pres.length + abs.length) * 100) : 0;
@@ -9086,12 +9112,7 @@ function attCrMount(){
   if (attCr.cls !== 'all' && !cls.includes(attCr.cls)) attCr.cls = 'all';
   const on = attCrecheOn(), cal = attendanceCalendar(), ok = cal && !cal.error;
   const hasCreche = cls.some(c => noReportClass(c));
-  let after = '';
-  if (ok){
-    const raw = attendanceCalendar(Object.assign({}, set, { attExtraDays: [] })), ex = new Set(set.attExtraDays || []);
-    const list = []; raw.weeks.forEach(w => w.forEach(d => { if (d.status === 'after') list.push(d); }));
-    if (list.length) after = '<div style="margin-top:12px;"><b>Days after the vacation date</b><div class="hint" style="margin:2px 0 6px;">Tick a day the children still come (vacation party, closing day). It then opens for marking and is added to the term total. Leave it unticked and it stays a vacation day.</div><div style="display:flex;gap:8px;flex-wrap:wrap;">' + list.map(d => '<label style="display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:7px 10px;margin:0;font-weight:600;"><input type="checkbox" style="width:auto;" ' + (ex.has(d.date) ? 'checked ' : '') + 'onchange="attExtraToggle(\'' + d.date + '\',this.checked)"> ' + d.dayName + ' ' + attPretty(d.date) + '</label>').join('') + '</div></div>';
-  }
+  const after = '';
   const wopts = ok ? cal.weeks.map((w, i) => '<option value="' + i + '">Week ' + (i + 1) + '</option>').join('') : '';
   const sel = (id, val) => wopts.replace('value="' + val + '"', 'value="' + val + '" selected');
   const d = document.createElement('div'); d.className = 'panel'; d.id = 'att-cr';
@@ -9154,7 +9175,8 @@ function attWeekTableHtml(cal, classKey, recMap){
   const today = todayStr();
   const head = week.map(d => {
     let inner = `${d.dayName}<div style="font-weight:400;font-size:10.5px;">${attPretty(d.date)}</div>`;
-    if (d.status === 'school' && d.date <= today){
+    if (d.auto) inner += '<div style="font-size:10px;color:#1f7a4d;font-weight:700;">Vacation day<br>all present</div>';
+    else if (d.status === 'school' && d.date <= today){
       inner += `<div style="margin-top:3px;"><button class="btn btn-sm" style="padding:1px 6px;font-size:10px;" onclick="attMarkAll('${d.date}',true)">All ✓</button>` +
         (recMap[d.date] ? ` <button class="btn btn-sm btn-danger" style="padding:1px 6px;font-size:10px;" title="Clear this day" onclick="attClearDay('${d.date}')">✕</button>` : '') + `</div>`;
     } else if (d.status === 'holiday') inner += '<div style="font-size:10px;color:#a60;">Holiday</div>';
@@ -9165,6 +9187,7 @@ function attWeekTableHtml(cal, classKey, recMap){
     let weekPresent = 0;
     const cells = week.map(d => {
       if (d.status !== 'school') return `<td style="text-align:center;background:#f4f4f4;color:#aaa;font-size:11px;">${d.status==='holiday'?'H':(d.status==='after'?'Vac':'–')}</td>`;
+      if (d.auto){ weekPresent++; return '<td style="text-align:center;background:#e8f5ed;color:#1f7a4d;font-weight:800;font-size:18px;" title="Vacation day: counted present for everyone">&#10003;</td>'; }
       const rec = recMap[d.date];
       const isPresent = !!(rec && (rec.present||[]).includes(s.id));
       if (isPresent) weekPresent++;
@@ -9175,7 +9198,7 @@ function attWeekTableHtml(cal, classKey, recMap){
     return `<tr><td class="att-n">${idx+1}</td><td class="att-s">${escapeHtml(s.name)}</td>${cells}<td class="num-cell">${weekPresent}</td><td class="num-cell">${tt.present}${tt.recorded?` / ${tt.recorded}`:''}</td></tr>`;
   }).join('');
   return `<table class="att-table"><thead><tr><th class="att-n">#</th><th class="att-s">Student</th>${head}<th>Week</th><th>Term</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="hint" style="margin:8px 12px;">Tick = present. When you tick the first box on a new day, everyone else on the roll is recorded absent until you tick them — or press <strong>All ✓</strong> and untick the absentees. Days after today are locked.</p>`;
+    <p class="hint" style="margin:8px 12px;">Tick = present. When you tick the first box on a new day, everyone else on the roll is recorded absent until you tick them — or press <strong>All ✓</strong> and untick the absentees. Days after today are locked. The last day before vacation (the vacation date) cannot be ticked: it counts as present for every child automatically.</p>`;
 }
 function attTermTableHtml(cal, classKey, recMap){
   const roster = attRoster(attState.cls);
@@ -9184,9 +9207,9 @@ function attTermTableHtml(cal, classKey, recMap){
   const rows = roster.map((s, idx) => {
     let total = 0;
     const cells = cal.weeks.map(w => {
-      const taken = w.filter(d => d.status === 'school' && recMap[d.date]);
+      const taken = w.filter(d => d.status === 'school' && (recMap[d.date] || d.auto));
       if (!taken.length) return '<td style="text-align:center;color:#bbb;">–</td>';
-      const pr = taken.filter(d => (recMap[d.date].present||[]).includes(s.id)).length;
+      const pr = taken.filter(d => d.auto || (recMap[d.date].present||[]).includes(s.id)).length;
       total += pr;
       return `<td style="text-align:center;">${pr}<span style="color:#aaa;font-size:10px;">/${taken.length}</span></td>`;
     }).join('');
@@ -9384,7 +9407,7 @@ function attSetStudent(rec, studentId, isPresent){
   (isPresent ? rec.present : rec.absent).push(studentId);
 }
 function attToggle(studentId, date, checked){
-  if (date > todayStr()) return;
+  if (date > todayStr() || attAutoDates().has(date)) return;
   const rec = attGetOrCreateRec(date);
   attSetStudent(rec, studentId, checked); if (rec.feedOnly) delete rec.feedOnly;
   rec.updatedAt = new Date().toISOString();
@@ -9396,7 +9419,7 @@ function attToggle(studentId, date, checked){
   const w2 = document.getElementById('att-table-wrap'); if (w2) w2.scrollLeft = sx;
 }
 function attMarkAll(date, present){
-  if (date > todayStr()) return;
+  if (date > todayStr() || attAutoDates().has(date)) return;
   const rec = attGetOrCreateRec(date);
   attRoster(attState.cls).forEach(s => attSetStudent(rec, s.id, present)); if (rec.feedOnly) delete rec.feedOnly;
   rec.updatedAt = new Date().toISOString();
@@ -9622,6 +9645,7 @@ function saveAcSettings(){
     subjExcl: (DATA.academic.settings && DATA.academic.settings.subjExcl) || {},
     crecheAtt: !!(DATA.academic.settings && DATA.academic.settings.crecheAtt),
     attExtraDays: (DATA.academic.settings && DATA.academic.settings.attExtraDays) || [],
+    parentUnlock: !!(DATA.academic.settings && DATA.academic.settings.parentUnlock),
     feeIncrease: parseFloat(document.getElementById('ac-set-feeinc').value)||0,
     feeIncDept: (() => { const o = {}; ['pre', 'pri', 'jhs'].forEach(d => { const raw = document.getElementById('ac-set-feeinc-' + d).value.trim(); o[d] = raw === '' ? '' : Math.max(0, parseFloat(raw) || 0); }); return o; })(),
     showFeeNote: document.getElementById('ac-set-feenote').checked,
@@ -10970,7 +10994,7 @@ function renderSummaryPersonal(s){
   const rows = [
     ['Name', s.name], ['Student ID', ensureIdCardNumber(s)], ['Class', s.class], ['Status', s.status || 'active'],
     ['Admitted', fmtDate(s.admittedDate) || '—'], ['Guardian', s.guardianName || '—'],
-    ['Guardian phone', s.guardianPhone || '—'], ['Address', s.address || '—']
+    ['Guardian phone', canSeeParentContact() ? (s.guardianPhone || '—') : 'Hidden'], ['Address', canSeeParentContact() ? (s.address || '—') : 'Hidden']
   ];
   document.getElementById('summary-tab-content').innerHTML = `
     <div class="panel" style="display:flex;gap:20px;flex-wrap:wrap;">
@@ -14183,7 +14207,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.16-c';
+const APP_VERSION = '2026.12.16-e';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
