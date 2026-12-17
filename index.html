@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.17-b';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.17-c';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -922,6 +922,7 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
   .pay-how{font-size:13px;color:var(--text-dim);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:12px;line-height:1.5;}
   .pay-find{width:100%;max-width:340px;padding:9px;border:1px solid var(--line);border-radius:6px;margin-bottom:10px;}
   .pay-st{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:99px;white-space:nowrap;} .pay-st.on{background:var(--green-bg);color:var(--green);} .pay-st.draft{background:#FEF3C7;color:#92400E;} .pay-st.none{background:#EEF0F3;color:#6B7280;}
+  .mk-in.mk-lk::placeholder{color:#2563EB;opacity:.85;font-weight:700;}
   #ps-paye{padding:8px;border:1px solid var(--line);border-radius:6px;}
   .pay-act{white-space:nowrap;} .pay-chk{font-size:13px;margin-right:8px;}
   .pay-sum{margin-top:14px;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px;} .pay-sum div{display:flex;justify-content:space-between;padding:3px 0;font-size:14px;}
@@ -7247,10 +7248,27 @@ function mockIsCore(name){
   const u = String(name||'').toUpperCase();
   return (mockGrading().core || []).some(w => { w = String(w).toUpperCase().trim(); return w && u.indexOf(w) >= 0; });
 }
-function mockScoreOf(entry, subject, mockId){
+function mockOwnScoreOf(entry, subject, mockId){
   const m = entry && entry.mockScores && entry.mockScores[subject];
   const v = m ? m[mockId] : undefined;
   return (v === undefined || v === null || v === '' || isNaN(v)) ? null : Number(v);
+}
+/* a mock can be linked to this term's Exam marks (out of 100): a mark typed for the mock itself always wins, otherwise the term exam mark is used */
+function mockLinkedOf(entry, subject, mockId){
+  const mk = (DATA.mockList || []).find(m => m.id === mockId);
+  if (!mk || !mk.linkExam) return null;
+  const sc = entry && entry.scores && entry.scores[subject];
+  const x = sc ? Number(sc.examRaw) : 0;
+  return x > 0 ? x : null;
+}
+function mockScoreOf(entry, subject, mockId){
+  const v = mockOwnScoreOf(entry, subject, mockId);
+  return v !== null ? v : mockLinkedOf(entry, subject, mockId);
+}
+function mockLinkSet(id, on){
+  const m = (DATA.mockList || []).find(x => x.id === id); if (!m) return;
+  m.linkExam = !!on; markMetaDirty('mockList'); saveData(); renderMocksTab();
+  toast(on ? 'Linked. Any subject with no mock mark now uses this term\'s Exam mark.' : 'Link removed. Only marks typed for this mock are used.');
 }
 /* total of every subject written + aggregate = grades of the core subjects + the best N other subjects (lower is better) */
 function mockResult(c, entry, mockId){
@@ -7407,8 +7425,8 @@ function renderMockScoreTable(ac, subject, cls){
   const head = mocks.map(m => `<th style="text-align:center;min-width:70px;">${escapeHtml(m.name)}<br><span style="font-weight:400;">(100)</span></th>`).join('');
   const rows = [...ac.students].sort((a,b)=>a.name.localeCompare(b.name)).map(s => {
     const cells = mocks.map(m => {
-      const v = mockScoreOf(s, subject, m.id);
-      return `<td style="text-align:center;"><input type="number" min="0" max="100" step="0.5" inputmode="decimal" value="${v===null?'':v}" data-mock="${escapeHtml(m.id)}" data-stu="${s.id}" style="width:62px;padding:5px;border:1px solid var(--line);"></td>`;
+      const v = mockOwnScoreOf(s, subject, m.id), lk = v === null ? mockLinkedOf(s, subject, m.id) : null;
+      return `<td style="text-align:center;"><input type="number" min="0" max="100" step="0.5" inputmode="decimal" value="${v===null?'':v}"${lk !== null ? ` placeholder="${lk}" title="Taken from this term's Exam mark. Type a mark to replace it."` : ''} data-mock="${escapeHtml(m.id)}" data-stu="${s.id}" style="width:62px;padding:5px;border:1px solid var(--line);"></td>`;
     }).join('');
     return `<tr><td class="stk-s">${escapeHtml(s.name)}</td>${cells}</tr>`;
   }).join('');
@@ -7521,8 +7539,8 @@ function mockGridHtml(ac, key, mock){
     const main = s.studentId ? DATA.students.find(x => x.id === s.studentId) : null;
     const rem = (s.mockRemarks && s.mockRemarks[mock.id]) || {};
     const cells = subs.map((sub, i) => {
-      const v = mockScoreOf(s, sub, mock.id);
-      return `<td style="text-align:center;"><input type="number" min="0" max="100" step="0.5" inputmode="decimal" value="${v===null?'':v}" class="mk-in" data-stu="${s.id}" data-sub="${i}" oninput="updateMockRow('${s.id}')" style="width:62px;padding:5px;border:1px solid var(--line);"></td>`;
+      const v = mockOwnScoreOf(s, sub, mock.id), lk = v === null ? mockLinkedOf(s, sub, mock.id) : null;
+      return `<td style="text-align:center;"><input type="number" min="0" max="100" step="0.5" inputmode="decimal" value="${v===null?'':v}"${lk !== null ? ` placeholder="${lk}" data-link="${lk}" title="Taken from this term's Exam mark. Type a mark to replace it."` : ''} class="mk-in${lk !== null ? ' mk-lk' : ''}" data-stu="${s.id}" data-sub="${i}" oninput="updateMockRow('${s.id}')" style="width:62px;padding:5px;border:1px solid var(--line);"></td>`;
     }).join('');
     const res = mockResult(ac, s, mock.id);
     const amk = autoMockRemarks(s.name, res, mock.id);
@@ -7545,6 +7563,7 @@ function mockGridHtml(ac, key, mock){
           <button class="btn btn-sm btn-danger" onclick="deleteMock('${escapeHtml(mock.id)}')">Delete this mock</button>
           <button class="btn btn-gold vo-keep" onclick="printMockAll()">Print all report cards</button>
         </div>
+        <label style="display:flex;gap:8px;align-items:flex-start;margin:10px 0 2px;font-size:13.5px;cursor:pointer;"><input type="checkbox" ${mock.linkExam ? 'checked' : ''} onchange="mockLinkSet('${escapeHtml(mock.id)}', this.checked)" style="margin-top:3px;"><span><b>Use this term's Exam marks (out of 100) for this mock</b><br><span class="hint" style="margin:0;">Every box you leave empty then shows the term Exam mark in grey and counts it in the total, aggregate and report card. A mark you type here always replaces it.</span></span></label>
         <p class="hint">Marks are out of 100. * on the aggregate means a core subject or one of the best subjects is still missing. Subject teachers can also enter their own subject from their login.</p>
       </div>
       <div style="overflow-x:auto;"><table class="stk-table"><thead><tr><th class="stk-s">Student</th><th>BECE index no.</th>${head}<th>Total</th><th>Aggregate</th><th>Class teacher's remark</th><th>Head teacher's remark</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -7600,7 +7619,7 @@ function updateMockRow(studentId){
   const tmp = { mockScores: {} };
   document.querySelectorAll('#ac-mocks-body input.mk-in[data-stu="' + studentId + '"]').forEach(el => {
     const sub = ac.subjects[parseInt(el.dataset.sub, 10)];
-    mockSetScore(tmp, sub, 'x', el.value);
+    mockSetScore(tmp, sub, 'x', el.value !== '' ? el.value : (el.dataset.link || ''));
   });
   const res = mockResult(ac, tmp, 'x');
   document.getElementById('mk-total-' + studentId).textContent = res.rows.length ? res.total : '—';
@@ -14552,7 +14571,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.17-b';
+const APP_VERSION = '2026.12.17-c';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
