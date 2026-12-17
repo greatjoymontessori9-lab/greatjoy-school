@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.17-c';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.18-a';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -2528,7 +2528,7 @@ function saveData(){
   if (session && session.role === 'proprietor' && !syncInProgress && !voBypass) return;
   try{ if (DATA && Array.isArray(DATA.students)){ normalizeClassNames(); assignMissingIds(); } }catch(e){ console.warn('Housekeeping skipped', e); }
   try{ houseAssignAll(); }catch(e){ console.warn('Houses skipped', e); }
-  if (DATA && DATA.sync && DATA.sync.enabled && !syncInProgress){ DATA.sync.dirty = true; scheduleSyncSoon(); }
+  if (DATA && DATA.sync && DATA.sync.enabled){ DATA.sync.seq = (DATA.sync.seq || 0) + 1; if (!syncInProgress){ DATA.sync.dirty = true; scheduleSyncSoon(); } }
   if (DATA) DATA.savedAt = Date.now();
   const __json = JSON.stringify(DATA);
   lstore.setItem(STORAGE_KEY, __json);
@@ -2554,22 +2554,44 @@ function queueTombstone(collection, id){
 }
 let syncSoonHandle = null;
 let onlineListenerAdded = false;
+/* Admin goes first: the admin's device checks more often, pushes sooner and may wait longer for the server; every other device waits a
+   random few seconds so they do not all arrive together, and steps aside (then retries) while the admin is saving. */
+function syncPrio(){ return (session && session.role === 'admin' && !session.assistant && !session.teacherId) ? 'admin' : 'user'; }
+function syncNextDelay(){ return syncPrio() === 'admin' ? 20000 : 50000 + Math.floor(Math.random() * 30000); }
+let syncBusyTries = 0;
+function isBusyErr(e){ return /\bbusy\b|lock|timed? ?out|try again/i.test(String((e && e.message) || e || '')); }
 function scheduleSyncSoon(){
   if (syncSoonHandle) clearTimeout(syncSoonHandle);
-  syncSoonHandle = setTimeout(()=>{ syncSoonHandle = null; if (navigator.onLine) performSync(true, false); }, 4000);
+  const wait = syncPrio() === 'admin' ? 1500 : 4000 + Math.floor(Math.random() * 5000);
+  syncSoonHandle = setTimeout(()=>{ syncSoonHandle = null; if (navigator.onLine) performSync(true, false); }, wait);
+}
+function syncRetryBusy(){
+  syncBusyTries++;
+  if (syncBusyTries > 8){ syncBusyTries = 0; return false; }
+  const wait = syncPrio() === 'admin' ? 2000 : 6000 + Math.floor(Math.random() * 9000);
+  if (syncSoonHandle) clearTimeout(syncSoonHandle);
+  syncSoonHandle = setTimeout(()=>{ syncSoonHandle = null; if (navigator.onLine) performSync(true, false); }, wait);
+  return true;
 }
 function startSyncTimer(){
-  if (syncTimerHandle) clearInterval(syncTimerHandle);
+  if (syncTimerHandle) clearTimeout(syncTimerHandle);
   // Background checks are cheap: they only ask the server for a version number, and do a full sync only when
   // something changed here or elsewhere (keeps the free Apps Script daily quota safe with many devices).
-  syncTimerHandle = setInterval(()=>{ if (navigator.onLine) performSync(true, false); }, 45000);
+  const tick = ()=>{ if (navigator.onLine) performSync(true, false); syncTimerHandle = setTimeout(tick, syncNextDelay()); };
+  syncTimerHandle = setTimeout(tick, syncNextDelay());
   if (!onlineListenerAdded){
     onlineListenerAdded = true;
-    window.addEventListener('online', ()=>{ if (DATA && DATA.sync && DATA.sync.enabled) performSync(true, false); });
+    window.addEventListener('online', ()=>{ if (DATA && DATA.sync && DATA.sync.enabled) setTimeout(()=>performSync(true, false), syncPrio() === 'admin' ? 0 : Math.floor(Math.random() * 4000)); });
+    document.addEventListener('visibilitychange', ()=>{
+      if (document.visibilityState === 'visible'){ if (DATA && DATA.sync && DATA.sync.enabled && navigator.onLine) setTimeout(()=>performSync(true, false), syncPrio() === 'admin' ? 0 : Math.floor(Math.random() * 3000)); }
+      else if (typeof flushScoreDraft === 'function') flushScoreDraft();
+    });
+    window.addEventListener('pagehide', ()=>{ if (typeof flushScoreDraft === 'function') flushScoreDraft(); });
+    window.addEventListener('beforeunload', ()=>{ if (typeof flushScoreDraft === 'function') flushScoreDraft(); });
   }
 }
 function stopSyncTimer(){
-  if (syncTimerHandle){ clearInterval(syncTimerHandle); syncTimerHandle = null; }
+  if (syncTimerHandle){ clearTimeout(syncTimerHandle); syncTimerHandle = null; }
 }
 function buildSyncMetaPayload(){
   const set = DATA.sync.metaUpdatedAt || {};
@@ -2812,6 +2834,7 @@ function hostedCall(body){
 async function syncFetch(action, extra){
   const s = DATA.sync;
   const body = Object.assign({ action, pin: s.pin }, extra || {});
+  if (action === 'push' || action === 'pull') body.prio = syncPrio();
   if (HOSTED) return hostedCall(body);
   const res = await fetch(s.url, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(body) });
   if (!res.ok) throw new Error('Network error: ' + res.status);
@@ -3029,19 +3052,20 @@ async function performSync(silent, force){
     }
 
     if (HOSTED && session.role !== 'proprietor') { try{ await uploadPendingImages(); }catch(e){} }
-    const tombstoneIdsByCollection = {};
-    SYNC_RECORD_SHEETS.forEach(name => { tombstoneIdsByCollection[name] = new Set(DATA.sync.tombstones.filter(t=>t.collection===name).map(t=>t.id)); });
-
-    // Academic units (derived + stamped before we look at the server)
     if (!DATA.attendance) DATA.attendance = [];
     if (!DATA.messages) DATA.messages = [];
     normalizeClassNames();
-    const localUnits = acadDeriveUnits();
-    acadStampUnits(localUnits);
-    const localUnitById = new Map(localUnits.map(u => [u.id, u]));
 
     // 1) PULL first, so we learn about anything deleted elsewhere before we push our own state
     const pulled = await syncFetch('pull', { acadSince: DATA.sync.acadSince || null });
+    /* From here to the push nothing waits, so marks typed or pupils deleted on this device while the pull was travelling are
+       never missed (they are read AFTER the pull) and never overwritten. */
+    const studentsSigBefore = DATA.students.map(x => x.id + '|' + (x.status || '') + '|' + x.class).join(',');
+    const tombstoneIdsByCollection = {};
+    SYNC_RECORD_SHEETS.forEach(name => { tombstoneIdsByCollection[name] = new Set(DATA.sync.tombstones.filter(t=>t.collection===name).map(t=>t.id)); });
+    const localUnits = acadDeriveUnits();
+    acadStampUnits(localUnits);
+    const localUnitById = new Map(localUnits.map(u => [u.id, u]));
     const localByCollection = {
       Students: DATA.students,
       Payments: DATA.payments,
@@ -3145,33 +3169,44 @@ async function performSync(silent, force){
     const metaChanged = DATA.sync.pushedHashes.metaAll !== metaHash;
     const pushPayload = {
       collections: pushCollections,
-      tombstones: DATA.sync.tombstones,
+      tombstones: DATA.sync.tombstones.slice(),
       meta: metaChanged ? metaPayload : {},
       academic: acadSupported ? { units: pushUnits, deleteIds: acadTombIds } : undefined
     };
     const nothingToPush = !metaChanged && !DATA.sync.tombstones.length && !pushUnits.length && !acadTombIds.length &&
       SYNC_RECORD_SHEETS.every(n => pushCollections[n].length === 0);
-    const pushRes = nothingToPush ? { versionBefore: pulled.version, version: pulled.version } : await syncFetch('push', pushPayload);
-    DATA.sync.pushedHashes.metaAll = metaHash;
-
-    // 3) Remember what the server now has
-    const newKnownIds = {};
+    /* what the server will hold once this push lands: worked out NOW, before waiting, so edits made while we wait still count as unsent */
+    const seqBeforePush = DATA.sync.seq || 0;
+    const sentTombs = pushPayload.tombstones;
+    const newKnownIds = {}, newHashes = {};
     SYNC_RECORD_SHEETS.forEach(name => {
       newKnownIds[name] = mergedByCollection[name].map(r=>r.id);
       const ph = {};
       mergedByCollection[name].forEach(r => { ph[r.id] = acadHash(r); });
-      DATA.sync.pushedHashes[name] = ph;
+      newHashes[name] = ph;
     });
     if (mergedUnits){
       newKnownIds.Academic = mergedUnits.map(u => u.id);
       const ph = {};
       mergedUnits.forEach(u => { ph[u.id] = acadHash(u.value) + '|' + u.t; });
-      DATA.sync.pushedHashes.Academic = ph;
+      newHashes.Academic = ph;
+    }
+    const pushRes = nothingToPush ? { versionBefore: pulled.version, version: pulled.version } : await syncFetch('push', pushPayload);
+    if (pushRes && pushRes.busy) throw new Error('The school server is busy (the admin is saving). Trying again shortly.');
+    DATA.sync.pushedHashes.metaAll = metaHash;
+
+    // 3) Remember what the server now has
+    SYNC_RECORD_SHEETS.forEach(name => { DATA.sync.pushedHashes[name] = newHashes[name]; });
+    if (mergedUnits){
+      DATA.sync.pushedHashes.Academic = newHashes.Academic;
       DATA.sync.acadSince = pulled.serverTime || DATA.sync.acadSince || null;
     }
     DATA.sync.lastKnownServerIds = newKnownIds;
-    DATA.sync.tombstones = [];
-    DATA.sync.dirty = false;
+    const sentSet = new Set(sentTombs);
+    DATA.sync.tombstones = DATA.sync.tombstones.filter(t => !sentSet.has(t));   // keep any deletion made while this push was travelling
+    const editedDuring = (DATA.sync.seq || 0) !== seqBeforePush;
+    DATA.sync.dirty = editedDuring;
+    syncBusyTries = 0;
     // only trust the new version number if nobody else pushed between our pull and our push
     DATA.sync.serverVersion = (pushRes && pushRes.versionBefore && pushRes.versionBefore === pulled.version) ? pushRes.version : (pulled.version || null);
     DATA.sync.lastSyncTime = new Date().toISOString();
@@ -3181,6 +3216,7 @@ async function performSync(silent, force){
     renderSyncStatus();
     setTimeout(runDuplicateMerge, 1500);
     if (!silent) toast('Synced.');
+    if (editedDuring) scheduleSyncSoon();
     refreshOpenReports();
     const activeView = document.querySelector('.nav-item.active');
     if (activeView && ['dashboard','students','payments','admissionfees','feedingfees','fees','idcards','settings'].includes(activeView.dataset.view)){
@@ -3188,10 +3224,24 @@ async function performSync(silent, force){
       const typing = ae && ['INPUT','TEXTAREA','SELECT'].includes(ae.tagName);
       if (!typing) showView(activeView.dataset.view);
     }
+    /* new pupils, removed pupils and other people's marks appear on the page that is open, without leaving it */
+    try{
+      const incoming = studentsSigBefore !== DATA.students.map(x => x.id + '|' + (x.status || '') + '|' + x.class).join(',') || !!(pulled.academic && (pulled.academic.changed || []).length);
+      const av2 = document.querySelector('.nav-item.active'), ae2 = document.activeElement;
+      const typing2 = ae2 && ['INPUT','TEXTAREA','SELECT'].includes(ae2.tagName);
+      if (incoming && av2 && !typing2 && !window._scoreDirty){
+        const v2 = av2.dataset.view;
+        if (v2 === 'teacherscores' && typeof renderTeacherScores === 'function') renderTeacherScores();
+        else if (['overview','summary','teacherhome','leaderboard'].includes(v2)) showView(v2);
+      }
+    }catch(e){ console.warn('refresh after sync skipped', e); }
   } catch(err){
     console.warn('Sync failed (will retry later):', err.message);
-    setSyncState('err', err.message || String(err));
-    if (!silent) toast('Could not sync: ' + (err.message || 'check your connection') + '. Tap the red badge at the top for details.');
+    if (isBusyErr(err) && syncRetryBusy()){ DATA.sync.dirty = true; /* the server is just busy: quietly try again, no red badge */ }
+    else {
+      setSyncState('err', err.message || String(err));
+      if (!silent) toast('Could not sync: ' + (err.message || 'check your connection') + '. Tap the red badge at the top for details.');
+    }
   } finally {
     syncInProgress = false;
   }
@@ -5627,6 +5677,7 @@ function toggleSidebar(){
   document.getElementById('backdrop').classList.toggle('active');
 }
 function showView(name){
+  if (['academic','teacherscores','summary','overview','schoolanalytics','leaderboard','attendance'].includes(name)) rosterTidy();
   if (name !== 'teacherscores' && typeof teacherScoresState !== 'undefined' && teacherScoresState.viewAs) teacherScoresState.viewAs = null;
   if (name === 'settings') SET_CUR = null;
   if (session.access && !accessAllows(name)){ toast('You do not have access to that page.'); return; }
@@ -6105,6 +6156,7 @@ function updateStudentStatus(id, status){
   s.status = status;
   s.statusDate = new Date().toISOString();
   s.updatedAt = new Date().toISOString();
+  pruneDeletedStudents();
   saveData();
   renderStudents();
   toast(`${s.name} marked as ${status}.`);
@@ -7154,6 +7206,7 @@ function saveConduct(key, entryId, val){
   refreshOpenReports();
 }
 function selectTeacherSubject(subject){
+  flushScoreDraft();
   teacherScoresState.subject = subject;
   teacherScoresState.class = null;
   teacherScoresState.level = null;
@@ -7176,6 +7229,7 @@ function renderTeacherClassTabs(teacher){
   renderTeacherScoreTable();
 }
 function selectTeacherClass(level, cls){
+  flushScoreDraft();
   teacherScoresState.level = level;
   teacherScoresState.class = cls;
   // re-render the tabs so the active highlight follows the tap
@@ -7194,6 +7248,8 @@ function getOrCreateAcademicClassForTeacher(level, cls){
   const existingIds = new Set(ac.students.map(s=>s.studentId));
   rosterStudents.forEach(rs => {
     if (!existingIds.has(rs.id)){
+      const stashed = DATA.academic.stash && DATA.academic.stash[rs.id];
+      if (stashed && stashed.key === key && stashed.entry){ ac.students.push(stashed.entry); delete DATA.academic.stash[rs.id]; return; }   // came back from Withdrawn: marks restored
       ac.students.push({ id: uid(), studentId: rs.id, name: rs.name, scores: {}, conduct:'', interest:'', attendance:'', arrears:0, teacherRemark:'', headRemark:'', promotedTo:'' });
     }
   });
@@ -7426,7 +7482,7 @@ function renderMockScoreTable(ac, subject, cls){
   const rows = [...ac.students].sort((a,b)=>a.name.localeCompare(b.name)).map(s => {
     const cells = mocks.map(m => {
       const v = mockOwnScoreOf(s, subject, m.id), lk = v === null ? mockLinkedOf(s, subject, m.id) : null;
-      return `<td style="text-align:center;"><input type="number" min="0" max="100" step="0.5" inputmode="decimal" value="${v===null?'':v}"${lk !== null ? ` placeholder="${lk}" title="Taken from this term's Exam mark. Type a mark to replace it."` : ''} data-mock="${escapeHtml(m.id)}" data-stu="${s.id}" style="width:62px;padding:5px;border:1px solid var(--line);"></td>`;
+      return `<td style="text-align:center;"><input type="number" min="0" max="100" step="0.5" inputmode="decimal" value="${v===null?'':v}"${lk !== null ? ` placeholder="${lk}" title="Taken from this term's Exam mark. Type a mark to replace it."` : ''} data-mock="${escapeHtml(m.id)}" data-stu="${s.id}" oninput="tsMockAuto()" style="width:62px;padding:5px;border:1px solid var(--line);"></td>`;
     }).join('');
     return `<tr><td class="stk-s">${escapeHtml(s.name)}</td>${cells}</tr>`;
   }).join('');
@@ -7445,7 +7501,8 @@ function renderMockScoreTable(ac, subject, cls){
       </div>
     </div>` + mockGradingEditorHtml();
 }
-function saveTeacherMockScores(){
+function saveTeacherMockScores(silent){
+  window._scoreDirty = false; clearTimeout(window._scoreAutoTimer);
   const { level, class: cls, subject } = teacherScoresState;
   if (session.role === 'teacher' && scoreLockOn()){ const tt = getTeacherObj(); if (!tt || !teacherMayScore(tt, subject, level, cls)){ toast('This subject or class is not allocated to you, so nothing was saved.'); return; } }
   const ac = DATA.academic.classes[level+'|'+cls];
@@ -7459,8 +7516,8 @@ function saveTeacherMockScores(){
     if (JSON.stringify((s.mockScores && s.mockScores[subject]) || {}) !== before) count++;
   });
   saveData();
-  document.getElementById('teacherscores-feedback').innerHTML = `<strong style="color:var(--green);">Saved.</strong> ${count} mock mark(s) changed.`;
-  toast('Mock scores saved.');
+  document.getElementById('teacherscores-feedback').innerHTML = silent === true ? `<strong style="color:var(--green);">Auto-saved ${new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}.</strong>` : `<strong style="color:var(--green);">Saved.</strong> ${count} mock mark(s) changed.`;
+  if (silent !== true) toast('Mock scores saved.');
 }
 
 /* ----- admin: Academic Records > Mocks ----- */
@@ -7784,6 +7841,7 @@ function renderTeacherScoreTable(){
       <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;"><table class="stk-table"><thead><tr><th class="stk-s">Student</th><th>Class Work<br>(20)</th><th>Home Work<br>(20)</th><th>Class Test 1<br>(30)</th><th>Class Test 2<br>(30)</th><th>Exam<br>(100)</th><th>Total<br>(100)</th></tr>${tsFillRow()}</thead><tbody>${rows}</tbody></table></div>
       <div style="padding:0 18px 16px;">
       <button class="btn btn-solid" style="margin-top:14px;" onclick="saveTeacherScores()">Save scores</button>
+      <span class="hint" style="margin-left:10px;">Marks also save by themselves a moment after you type, and are sent to the school when you are online.</span>
       <p class="hint" id="teacherscores-feedback"></p>
       </div>
     </div>`;
@@ -7861,9 +7919,26 @@ function updateTeacherRowTotal(studentId){
   const el = document.getElementById('tsc-total-'+studentId);
   el.textContent = computeCaTotalDisplay(cwVal, hwVal, ct1Val, ct2Val, examVal);
   clearTimeout(window._scoreAutoTimer);
-  window._scoreAutoTimer = setTimeout(() => saveTeacherScores(true), 1500);   // typed scores are kept even if Save is not pressed
+  window._scoreDirty = true;
+  window._scoreAutoTimer = setTimeout(() => saveTeacherScores(true), 1200);   // typed scores are kept even if Save is not pressed
+}
+function tsMockAuto(){
+  clearTimeout(window._scoreAutoTimer);
+  window._scoreDirty = true;
+  window._scoreAutoTimer = setTimeout(() => saveTeacherMockScores(true), 1200);
+}
+/* called when the page is hidden, closed, or another subject or class is opened: whatever is typed is saved first */
+function flushScoreDraft(){
+  if (!window._scoreDirty) return;
+  clearTimeout(window._scoreAutoTimer);
+  try{
+    if (document.querySelector('#teacherscores-content input[id^="tsc-cw-"]')) saveTeacherScores(true);
+    if (document.querySelector('#teacherscores-content input[data-mock]')) saveTeacherMockScores(true);
+  }catch(e){ console.warn('flush skipped', e); }
+  window._scoreDirty = false;
 }
 function saveTeacherScores(silent){
+  window._scoreDirty = false; clearTimeout(window._scoreAutoTimer);
   const { level, class: cls, subject } = teacherScoresState;
   if (session.role === 'teacher' && scoreLockOn()){ const tt = getTeacherObj(); if (!tt || !teacherMayScore(tt, subject, level, cls)){ toast('This subject or class is not allocated to you, so nothing was saved.'); return; } }
   const ac = DATA.academic.classes[level+'|'+cls];
@@ -7890,7 +7965,7 @@ function saveTeacherScores(silent){
   });
   saveData();
   const fb = document.getElementById('teacherscores-feedback');
-  if (fb) fb.innerHTML = `<strong style="color:var(--green);">${silent === true ? 'Kept on this device.' : 'Saved.'}</strong> ${count} student score(s) updated.` + (DATA.sync && DATA.sync.enabled && navigator.onLine === false ? ' <strong style="color:#b00020;">No internet right now — it will send when you are back online.</strong>' : '');
+  if (fb) fb.innerHTML = `<strong style="color:var(--green);">${silent === true ? 'Auto-saved ' + new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) + '.' : 'Saved.'}</strong> ${count} student score(s) updated.` + (DATA.sync && DATA.sync.enabled && navigator.onLine === false ? ' <strong style="color:#b00020;">No internet right now — it will send when you are back online.</strong>' : '');
   if (silent !== true) toast('Scores saved.');
 }
 function showAddNewSubjectForm(){
@@ -8103,11 +8178,19 @@ function dupDecide(aId, bId, same){
 function pruneDeletedStudents(){
   if (!DATA.students || !DATA.students.length || !DATA.academic) return false;
   const ids = new Set(DATA.students.map(x => x.id));
+  const gone = new Set(DATA.students.filter(x => x.status === 'withdrawn').map(x => x.id));
+  DATA.academic.stash = DATA.academic.stash || {};
   let changed = false;
   Object.keys(DATA.academic.classes || {}).forEach(k => {
     const c = DATA.academic.classes[k];
-    const before = (c.students || []).length;
-    c.students = (c.students || []).filter(e => !e.studentId || ids.has(e.studentId));
+    const before = (c.students || []).length, seen = new Set();
+    c.students = (c.students || []).filter(e => {
+      if (!e.studentId) return true;
+      if (!ids.has(e.studentId)) return false;                                           // deleted or joined into another record
+      if (gone.has(e.studentId)){ DATA.academic.stash[e.studentId] = { key: k, entry: e }; return false; }   // withdrawn: off the lists, marks kept aside
+      if (seen.has(e.studentId)) return false;                                           // the same pupil twice
+      seen.add(e.studentId); return true;
+    });
     if (c.students.length !== before) changed = true;
   });
   (DATA.attendance || []).forEach(r => {
@@ -8116,6 +8199,8 @@ function pruneDeletedStudents(){
   });
   return changed;
 }
+/* tidy the score lists before a page that shows them opens */
+function rosterTidy(){ try{ if (session && session.role !== 'proprietor' && pruneDeletedStudents()) saveData(); }catch(e){ console.warn('roster tidy skipped', e); } }
 function deleteStudent(id){
   const s = DATA.students.find(x=>x.id===id);
   if (!s) return;
@@ -14571,7 +14656,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.17-c';
+const APP_VERSION = '2026.12.18-a';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
