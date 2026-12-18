@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.18-a';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.18-b';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -6555,6 +6555,8 @@ const LEVEL_SUBJECTS = {
 };
 /* subjects a particular class does NOT take (e.g. JHS 3 does not write French) */
 const CLASS_EXCLUDED_SUBJECTS = { 'JHS 3': ['FRENCH'] };
+/* the subjects a class really takes: the ones left unticked in 'Subjects each class takes' never reach totals, positions, report cards or exports (their marks stay stored) */
+function subjTaken(c){ return ((c && c.subjects) || []).filter(x => !(c && c.class && classExcludes(c.class, x))); }
 function classExcludes(cls, subject){
   const key = normalizeClassLabel(cls), se = (DATA.academic && DATA.academic.settings && DATA.academic.settings.subjExcl) || null;
   const ex = (se && Object.prototype.hasOwnProperty.call(se, key)) ? se[key] : CLASS_EXCLUDED_SUBJECTS[key];
@@ -7764,7 +7766,7 @@ function buildMockCard(key, entryId, mockId){
   const rem = (s.mockRemarks && typeof s.mockRemarks === 'object' && s.mockRemarks[mockId]) || {};
   const autoMk = autoMockRemarks(s.name, res, mockId);
   const byName = {}; res.rows.forEach(r => { byName[r.subject] = r; });
-  const subjRows = c.subjects.map(sub => {
+  const subjRows = subjTaken(c).map(sub => {
     const r = byName[sub];
     return `<tr><td>${escapeHtml(sub)}</td><td>${r && r.score !== null ? r.score : ''}</td><td>${r ? r.grade : ''}</td><td>${r ? escapeHtml(r.remark || '') : ''}</td></tr>`;
   }).join('');
@@ -10171,6 +10173,7 @@ function ordinal(n){
 function computeStatsForClassData(c){
   if (!c) return null;
   c = j3Effective(c);
+  if (c.class && (c.subjects || []).some(x => classExcludes(c.class, x))) c = Object.assign({}, c, { subjects: subjTaken(c) });
   const perSubjectTotals = {};
   c.subjects.forEach(subj => { perSubjectTotals[subj] = c.students.map(s => (s.scores[subj] ? scTotal(s.scores[subj]) : null)); });
   const perSubjectRanks = {};
@@ -11495,7 +11498,7 @@ function findAcademicEntriesForStudent(studentId){
     if (idx >= 0){
       const stats = computeStatsForClassData(c);
       entries.push({ key, level: c.level, class: c.class, term: c.termLabel?c.termLabel.term:'', year: c.termLabel?c.termLabel.year:'',
-        total: stats.overallTotals[idx], position: stats.overallRanks[idx], studentRecordId: c.students[idx].id, current:true, subjects: c.subjects.length });
+        total: stats.overallTotals[idx], position: stats.overallRanks[idx], studentRecordId: c.students[idx].id, current:true, subjects: subjTaken(c).length });
     }
     (c.termHistory||[]).forEach(h => {
       const hIdx = h.students.findIndex(x=>x.studentId===studentId);
@@ -11531,10 +11534,10 @@ function anaSubjects(e, studentId){
   const c = DATA.academic.classes[e.key]; if (!c) return {};
   const src = e.current ? c : (c.termHistory || []).find(h => h.id === e.historyId);
   if (!src) return {};
-  const st = computeStatsForClassData({ subjects: src.subjects, students: src.students });
+  const st = computeStatsForClassData({ class: c.class, subjects: src.subjects, students: src.students });
   const idx = src.students.findIndex(x => x.studentId === studentId), out = {};
   if (idx < 0) return out;
-  src.subjects.forEach(sub => { const v = st.perSubjectTotals[sub][idx]; if (v !== null && v !== undefined) out[sub] = v; });
+  st.class.subjects.forEach(sub => { const v = st.perSubjectTotals[sub][idx]; if (v !== null && v !== undefined) out[sub] = v; });
   return out;
 }
 function anaLines(series, labels, o){
@@ -11655,7 +11658,7 @@ function buildMockSummaryCard(key, entryId){
   if (!mocks.length) return '<div class="empty-state">No mock results have been recorded for this student yet.</div>';
   const head = mocks.map(x => `<th colspan="2">${escapeHtml(x.m.name)}</th>`).join('');
   const head2 = mocks.map(() => '<th class="mc-sub">Score</th><th class="mc-sub">Grade</th>').join('');
-  const subjRows = c.subjects.map(sub => {
+  const subjRows = subjTaken(c).map(sub => {
     const cells = mocks.map(x => {
       const r = x.res.rows.find(q => q.subject === sub);
       return `<td>${r && r.score !== null ? r.score : ''}</td><td>${r ? r.grade : ''}</td>`;
@@ -11893,7 +11896,7 @@ function autoRemarksFor(name, rows){
 
 function autoRowsForStudent(c, s){
   const rows = [];
-  (c.subjects || []).forEach(sub => {
+  subjTaken(c).forEach(sub => {
     const sc = s.scores && s.scores[sub];
     if (!sc) return;
     const has = ['classwork','homework','classTest1','classTest2','examRaw'].some(f => sc[f] !== undefined && sc[f] !== null && sc[f] !== '');
@@ -12135,7 +12138,7 @@ function buildStyledReportCard(key, studentId, opts){
   if (isJ3){
     mockCols = j3MocksForTerm().map(m => ({ name: m.name, res: mockResult(c, s, m.id) }));
     mockHead = mockCols.map(m => `<th>${escapeHtml(String(m.name).toUpperCase())}</th>`).join('');
-    mockRows = c.subjects.map(subj => `<tr><td class="rc2-subj">${escapeHtml(subj)}</td>${mockCols.map(m => { const r = m.res.rows.find(q => q.subject === subj); return `<td class="rc2-center">${r && r.score !== null ? r.score : ''}</td>`; }).join('')}</tr>`).join('');
+    mockRows = subjTaken(c).map(subj => `<tr><td class="rc2-subj">${escapeHtml(subj)}</td>${mockCols.map(m => { const r = m.res.rows.find(q => q.subject === subj); return `<td class="rc2-center">${r && r.score !== null ? r.score : ''}</td>`; }).join('')}</tr>`).join('');
     mockTot = mockCols.map(m => `<td class="rc2-center">${m.res.rows.length ? m.res.total : ''}</td>`).join('');
     mockAgg = mockCols.map(m => `<td class="rc2-center">${m.res.aggregate === null ? '' : m.res.aggregate}</td>`).join('');
   }
@@ -12149,7 +12152,7 @@ function buildStyledReportCard(key, studentId, opts){
       if (!j3Rem.teacher) j3Rem.teacher = am.teacher || ''; if (!j3Rem.head) j3Rem.head = am.head || '';
     }
   }
-  const subjRows = c.subjects.map(subj => {
+  const subjRows = subjTaken(c).map(subj => {
     const sc = s.scores[subj];
     if (!sc) return '';
     const total = scTotal(sc);
@@ -14656,7 +14659,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.18-a';
+const APP_VERSION = '2026.12.18-b';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
@@ -16397,12 +16400,12 @@ function acCsv(which){
     const c = j3Effective(DATA.academic.classes[key]); if (!c) return;
     const stats = computeStatsForClassData(c);
     const head = ['Class', 'Name'];
-    c.subjects.forEach(sub => { ['Classwork', 'Homework', 'Class test 1', 'Class test 2', 'Exam (raw)', 'Class score', 'Exam score', 'Total', 'Grade'].forEach(h => head.push(sub + ' - ' + h)); });
+    subjTaken(c).forEach(sub => { ['Classwork', 'Homework', 'Class test 1', 'Class test 2', 'Exam (raw)', 'Class score', 'Exam score', 'Total', 'Grade'].forEach(h => head.push(sub + ' - ' + h)); });
     head.push('Overall total', 'Position');
     rows.push(head.map(acCsvCell).join(','));
     c.students.forEach((s, i) => {
       const r = [c.class || key, s.name];
-      c.subjects.forEach(sub => { const sc = s.scores[sub]; const t = sc ? scTotal(sc) : ''; r.push(sc ? (sc.classwork ?? '') : '', sc ? (sc.homework ?? '') : '', sc ? (sc.classTest1 ?? '') : '', sc ? (sc.classTest2 ?? '') : '', sc ? (sc.examRaw ?? '') : '', sc ? (sc.classScore ?? '') : '', sc ? (sc.examScore ?? '') : '', t, t === '' ? '' : gradeFor(t)); });
+      subjTaken(c).forEach(sub => { const sc = s.scores[sub]; const t = sc ? scTotal(sc) : ''; r.push(sc ? (sc.classwork ?? '') : '', sc ? (sc.homework ?? '') : '', sc ? (sc.classTest1 ?? '') : '', sc ? (sc.classTest2 ?? '') : '', sc ? (sc.examRaw ?? '') : '', sc ? (sc.classScore ?? '') : '', sc ? (sc.examScore ?? '') : '', t, t === '' ? '' : gradeFor(t)); });
       r.push(stats.overallTotals[i], stats.overallRanks[i]);
       rows.push(r.map(acCsvCell).join(','));
     });
