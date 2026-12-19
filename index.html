@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.19-f';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.19-g';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -6326,6 +6326,7 @@ function saveStudentModal(){
     const s = DATA.students.find(x=>x.id===id);
     s.name = name; s.class = cls;
     Object.assign(s, extra);
+    try{ pruneDeletedStudents(); }catch(e){}
     if (pendingModalPhoto) s.photo = pendingModalPhoto;
     s.updatedAt = new Date().toISOString();
   } else {
@@ -8328,7 +8329,7 @@ function pruneDeletedStudents(){
   const byId = {}; DATA.students.forEach(x => { byId[x.id] = x; });
   DATA.academic.stash = DATA.academic.stash || {};
   const now = new Date().toISOString(), set = DATA.academic.settings || {};
-  let changed = false;
+  let changed = false, nameFixed = 0;
   const movers = [];
   Object.keys(DATA.academic.classes || {}).forEach(k => {
     const c = DATA.academic.classes[k];
@@ -8341,6 +8342,7 @@ function pruneDeletedStudents(){
         DATA.academic.stash[e.studentId] = { key: k, entry: e, status: st.status, name: st.name, cls: st.class, level: c.level, date: st.statusDate || now, term: (c.termLabel && c.termLabel.term) || set.term || '', year: (c.termLabel && c.termLabel.year) || set.year || '' };
         return false;
       }
+      if (st.name && e.name !== st.name){ e.name = st.name; nameFixed++; }               // one spelling everywhere: the Students page is the master
       if (seen.has(e.studentId)) return false;                                           // the same pupil twice
       if (st.class && !classesEquivalent(st.class, c.class)){ movers.push({ e, cls: st.class }); return false; }   // moved to another class: the record goes with them
       seen.add(e.studentId); return true;
@@ -8348,6 +8350,11 @@ function pruneDeletedStudents(){
     if (c.students.length !== before) changed = true;
   });
   movers.forEach(m => { acPlaceEntry(m.e, m.cls); changed = true; });
+  Object.keys(DATA.academic.classes || {}).forEach(k => ((DATA.academic.classes[k].termHistory) || []).forEach(h => (h.students || []).forEach(e => {
+    const st = e && e.studentId ? byId[e.studentId] : null;
+    if (st && st.name && e.name !== st.name){ e.name = st.name; nameFixed++; }
+  })));
+  if (nameFixed) changed = true;
   (DATA.attendance || []).forEach(r => {
     const p = (r.present || []).filter(x => byId[x]), a = (r.absent || []).filter(x => byId[x]);
     if (p.length !== (r.present || []).length || a.length !== (r.absent || []).length){ r.present = p; r.absent = a; r.updatedAt = now; changed = true; }
@@ -12163,7 +12170,7 @@ function buildAcCardFromTemplate(key, studentId, opts){
     const slot = valueSlotRight(model, lab.r, lab.c);
     overrides[slot.r+','+slot.c] = value;
   }
-  setByLabel('NAME:', s.name);
+  setByLabel('NAME:', (s.studentId && (DATA.students.find(x => x.id === s.studentId) || {}).name) || s.name);
   setByLabel('CLASS:', c.class);
   setByLabel('NO. ON ROLL', String(c.students.length));
   setByLabel('TERM:', set.term||'');
@@ -12401,7 +12408,7 @@ function buildStyledReportCard(key, studentId, opts){
     </div>
     <div class="rc2-title">${escapeHtml(levelTitleFor(c.level))}</div>
     <div class="rc2-info">
-      <div class="rc2-info-row"><span class="rc2-label">NAME:</span><span class="rc2-value rc2-fill">${escapeHtml(s.name)}</span><span class="rc2-label">CLASS:</span><span class="rc2-value rc2-fill">${escapeHtml(c.class)}</span></div>
+      <div class="rc2-info-row"><span class="rc2-label">NAME:</span><span class="rc2-value rc2-fill">${escapeHtml((mainStudent && mainStudent.name) || s.name)}</span><span class="rc2-label">CLASS:</span><span class="rc2-value rc2-fill">${escapeHtml(c.class)}</span></div>
       <div class="rc2-info-row"><span class="rc2-label">NO. ON ROLL:</span><span class="rc2-value rc2-fill">${c.students.length}</span><span class="rc2-label">TERM:</span><span class="rc2-value rc2-fill">${escapeHtml(String(set.term||''))}</span><span class="rc2-label">POSITION:</span><span class="rc2-value rc2-fill">${ordinal(stats.overallRanks[idx])}</span><span class="rc2-label">YEAR:</span><span class="rc2-value rc2-fill">${escapeHtml(String(set.year||''))}</span></div>
       <div class="rc2-info-row"><span class="rc2-label">VACATION DATE:</span><span class="rc2-value rc2-fill">${fmtDateLong(set.vacationDate)}</span><span class="rc2-label">RE-OPENING DATE:</span><span class="rc2-value rc2-fill">${fmtDateLong(set.reopeningDate)}</span></div>
     </div>
@@ -14865,7 +14872,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.19-f';
+const APP_VERSION = '2026.12.19-g';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
