@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.19-g';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.19-h';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -3222,7 +3222,7 @@ async function performSync(silent, force){
     if (editedDuring) scheduleSyncSoon();
     refreshOpenReports();
     const activeView = document.querySelector('.nav-item.active');
-    if (activeView && ['dashboard','students','payments','admissionfees','feedingfees','fees','idcards','settings'].includes(activeView.dataset.view)){
+    if (activeView && !teacherScoresState.viewAs && ['dashboard','students','payments','admissionfees','feedingfees','fees','idcards','settings'].includes(activeView.dataset.view)){
       const ae = document.activeElement;
       const typing = ae && ['INPUT','TEXTAREA','SELECT'].includes(ae.tagName);
       if (!typing) showView(activeView.dataset.view);
@@ -4411,6 +4411,7 @@ function ovGo(view){ showView(view); }
 function ovOpenAtt(cls){ try{ attState.cls = cls; attState.week = null; }catch(e){} showView('attendance'); }
 function ovOpenScores(tid, subject, level, cls){
   teacherScoresState.viewAs = tid;
+  try{ const _vt = DATA.teachers.find(t => t.id === tid); teacherScoresState.viewAsName = _vt ? _vt.name : null; }catch(e){}
   teacherScoresState.subject = subject; teacherScoresState.level = level; teacherScoresState.class = cls;
   showView('teacherscores');
 }
@@ -5681,7 +5682,6 @@ function toggleSidebar(){
 }
 function showView(name){
   if (['academic','teacherscores','summary','overview','schoolanalytics','leaderboard','attendance'].includes(name)) rosterTidy();
-  if (name !== 'teacherscores' && typeof teacherScoresState !== 'undefined' && teacherScoresState.viewAs) teacherScoresState.viewAs = null;
   if (name === 'settings') SET_CUR = null;
   if (session.access && !accessAllows(name)){ toast('You do not have access to that page.'); return; }
   if (session.role === 'proprietor'){ if (PROP_VIEWS.indexOf(name) < 0) return; }
@@ -5695,6 +5695,7 @@ function showView(name){
   if (name === 'assessments' && session.role !== 'admin' && session.role !== 'teacher') return;
   if (name === 'attendance' && !attendanceClassesForUser().length && session.role !== 'admin' && session.role !== 'proprietor') return;
   if (name === 'attendance' && session.role === 'cashier') return;
+  if (name !== 'teacherscores' && typeof teacherScoresState !== 'undefined' && teacherScoresState.viewAs){ teacherScoresState.viewAs = null; teacherScoresState.viewAsName = null; }
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('view-'+name).classList.add('active');
@@ -7121,7 +7122,11 @@ function saveAllTeacherSetup(){
 /* ---------- TEACHER: ENTER SCORES ---------- */
 let teacherScoresState = { subject: null, level: null, class: null };
 function getTeacherObj(){
-  if (teacherScoresState.viewAs && session.role === 'admin'){ const vt = DATA.teachers.find(t => t.id === teacherScoresState.viewAs); if (vt) return vt; }
+  if (teacherScoresState.viewAs && session.role === 'admin'){
+    const vt = DATA.teachers.find(t => t.id === teacherScoresState.viewAs)
+      || (teacherScoresState.viewAsName ? DATA.teachers.find(t => String(t.name).trim().toUpperCase() === String(teacherScoresState.viewAsName).trim().toUpperCase()) : null);
+    if (vt){ teacherScoresState.viewAs = vt.id; return vt; }
+  }
   return DATA.teachers.find(t => t.id === session.teacherId) || (session.staffId ? nonTeachingList().find(o => o.id === session.staffId) : undefined);
 }
 /* ---- Score lock: a teacher enters scores only for the subject + class given to them ---- */
@@ -7200,7 +7205,7 @@ function renderTeacherEmisCard(teacher){
 }
 function saveMyEmis(){
   const t = getTeacherObj();
-  if (!t || session.role !== 'teacher') return;
+  if (!t || (session.role !== 'teacher' && !(session.role === 'admin' && teacherScoresState.viewAs))) return;
   const v = (document.getElementById('emis-input').value || '').replace(/\s+/g,' ').trim().toUpperCase();
   if (!v){ toast('Type your EMIS code first.'); return; }
   const clash = (DATA.teachers || []).find(o => o.id !== t.id && o.emisCode && String(o.emisCode).toUpperCase() === v);
@@ -7213,7 +7218,12 @@ function saveMyEmis(){
 function renderTeacherScores(){
   const teacher = getTeacherObj();
   try{ renderEmptyMarksWarn('ts-empty-warn', emptyMarksScopeForTeacher(teacher)); }catch(e){}
-  if (!teacher){ document.getElementById('teacherscores-content').innerHTML = '<div class="empty-state">Teacher account not found — please log in again.</div>'; return; }
+  if (!teacher){
+    document.getElementById('teacherscores-content').innerHTML = (session.role === 'admin' && !session.teacherId)
+      ? '<div class="empty-state">This teacher\'s account could not be opened. <a href="#" onclick="ovBackFromScores();return false;">Back to Overview</a></div>'
+      : '<div class="empty-state">Teacher account not found — please log in again.</div>';
+    return;
+  }
   if (teacherScoresState.viewAs && session.role === 'admin') document.getElementById('teacherscores-sub').innerHTML = 'Entering scores for <strong>' + escapeHtml(teacher.name) + '</strong> · <a href="#" onclick="ovBackFromScores();return false;" style="color:var(--ink);font-weight:700;">← Back to Overview</a>';
   else document.getElementById('teacherscores-sub').textContent = `Logged in as ${teacher.name} — pick a subject, then a class.`;
   renderTeacherEmisCard(teacher);
@@ -14872,7 +14882,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.19-g';
+const APP_VERSION = '2026.12.19-h';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
