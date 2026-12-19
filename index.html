@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.18-b';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.19-f';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -1232,6 +1232,7 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
         <div class="view-header">
           <div><h1 class="view-title">Dashboard</h1><p class="view-sub" id="dash-date"></p></div>
         </div>
+        <div id="dash-empty-warn"></div>
         <div class="stat-grid" id="dash-stats"></div>
         <div class="panel">
           <h3>Recent payments</h3>
@@ -1341,8 +1342,8 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
             <select id="student-class-filter" onchange="renderStudents()"><option value="all">All classes</option></select>
             <select id="student-enroll-filter" onchange="renderStudents()">
               <option value="active" selected>Active students</option>
-              <option value="graduated">Graduated</option>
-              <option value="withdrawn">Withdrawn</option>
+              <option value="graduated">Graduated (wrote BECE)</option>
+              <option value="withdrawn">Withdrawn (left school)</option>
               <option value="all">All (incl. graduated/withdrawn)</option>
             </select>
             <select id="student-filter" onchange="renderStudents()">
@@ -1554,6 +1555,7 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
       </div>
       <div class="view" id="view-teacherhome">
         <div class="view-header"><div><h1 class="view-title" id="th-title">My Day</h1><p class="view-sub" id="th-sub"></p></div></div>
+        <div id="th-empty-warn"></div>
         <div id="th-root"></div>
       </div>
       <div class="view" id="view-assessments">
@@ -1564,6 +1566,7 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
         <div class="view-header">
           <div><h1 class="view-title">Enter Scores</h1><p class="view-sub" id="teacherscores-sub"></p></div>
         </div>
+        <div id="ts-empty-warn"></div>
         <div id="teacher-emis-card"></div>
         <div class="ac-tabs" id="teacherscores-subject-tabs"></div>
         <div class="ac-tabs" id="teacherscores-class-tabs"></div>
@@ -1842,7 +1845,7 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
             </div>
             <div class="panel" style="background:var(--paper-2);border:1px dashed var(--line);box-shadow:none;">
               <strong>Easy way: download a class sheet, fill it in, import it back</strong>
-              <p class="hint" style="margin:4px 0 8px;">The sheet comes with the children's names already in it (and any marks already saved). Fill in the marks in Excel or Google Sheets, save it as <b>CSV</b>, and choose it below. This works without internet.</p>
+              <p class="hint" style="margin:4px 0 8px;">The sheet comes with the children's names already in it (and any marks already saved). Fill in the marks in Excel or Google Sheets exactly as Enter Scores asks (Class Work 20, Home Work 20, Class Test 1 30, Class Test 2 30, Exam 100), save it as <b>CSV</b>, and choose it below. The system works out the 50% class score, 50% exam score and total itself. This works without internet.</p>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><select id="ac-sheet-class"></select><button class="btn btn-solid btn-sm" onclick="acSheetDownload(document.getElementById('ac-sheet-class').value)">Download this class (CSV)</button><button class="btn btn-sm" onclick="acSheetDownload('__all')">Download every class</button></div>
             </div>
             <div class="panel" style="background:var(--paper-2);border:1px dashed var(--line);box-shadow:none;margin-top:10px;">
@@ -5776,7 +5779,84 @@ function fmtDateTime(iso){
 }
 
 /* ---------- DASHBOARD ---------- */
+/* ---- last week before vacation: pupils whose every mark is empty or 0 ---- */
+function emptyMarksWindow(){
+  const v = String(((DATA.academic || {}).settings || {}).vacationDate || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const t = todayStr(), days = Math.round((Date.parse(v + 'T00:00:00Z') - Date.parse(t + 'T00:00:00Z')) / 86400000);
+  return (days >= 0 && days <= 7) ? { days, date: v } : null;
+}
+function emptyMarksList(onlyClasses){
+  const out = [], seen = {};
+  (DATA.students || []).filter(s => (!s.status || s.status === 'active') && s.class && !noReportClass(s.class)).forEach(s => {
+    const lab = normalizeClassLabel(s.class);
+    if (onlyClasses && !onlyClasses.some(c => classesEquivalent(c, lab))) return;
+    const ck = canonicalizeClassName(lab);
+    const key = Object.keys(DATA.academic.classes || {}).find(k => classesEquivalent(DATA.academic.classes[k].class, lab));
+    const c = key ? DATA.academic.classes[key] : null;
+    const e = c ? (c.students || []).find(x => x.studentId === s.id) : null;
+    let any = false;
+    if (e){
+      const subs = (typeof subjTaken === 'function' && c) ? subjTaken(c) : Object.keys(e.scores || {});
+      any = subs.some(sub => acScoreHasMarks((e.scores || {})[sub])) || Object.keys(e.mockScores || {}).some(k => Object.keys(e.mockScores[k] || {}).some(m => Number(e.mockScores[k][m]) > 0));
+    }
+    if (!any){ (seen[ck] = seen[ck] || { cls: lab, names: [] }).names.push(s.name); }
+  });
+  Object.keys(seen).sort().forEach(k => { seen[k].names.sort((a, b) => a.localeCompare(b)); out.push(seen[k]); });
+  return out;
+}
+/* whole columns (Class Work, Home Work, Class Test 1, Class Test 2, Exam) that are empty or 0 for every pupil of a class */
+const EMW_COLS = [['classwork', 'Class Work'], ['homework', 'Home Work'], ['classTest1', 'Class Test 1'], ['classTest2', 'Class Test 2'], ['examRaw', 'Exam']];
+function emptyColumnsList(allow){
+  const out = [];
+  Object.keys(DATA.academic.classes || {}).forEach(k => {
+    const c = DATA.academic.classes[k];
+    if (!c || noReportClass(c.class)) return;
+    const pupils = (DATA.students || []).filter(s => (!s.status || s.status === 'active') && s.class && classesEquivalent(s.class, c.class));
+    if (!pupils.length) return;
+    const entries = pupils.map(p => (c.students || []).find(e => e.studentId === p.id));
+    (typeof subjTaken === 'function' ? subjTaken(c) : (c.subjects || [])).forEach(sub => {
+      if (allow && !allow(c.class, sub)) return;
+      const empty = EMW_COLS.filter(col => entries.every(e => !(e && e.scores && e.scores[sub] && Number(e.scores[sub][col[0]]) > 0)));
+      if (!empty.length) return;
+      out.push({ cls: c.class, subject: sub, all: empty.length === EMW_COLS.length, cols: empty.map(x => x[1]), n: pupils.length });
+    });
+  });
+  return out.sort((x, y) => String(x.cls).localeCompare(String(y.cls)) || String(x.subject).localeCompare(String(y.subject)));
+}
+/* what a teacher is told about: class teacher = the whole class, subject teacher = own subject columns */
+function emptyMarksScopeForTeacher(t){
+  const ct = [], pairs = [];
+  (t ? effAllocs(t) : []).forEach(a => {
+    if (!a.class || a.class === '*') return;
+    if (a.subject === '*') ct.push(a.class); else pairs.push([a.class, a.subject]);
+  });
+  return { ct: [...new Set(ct)], pairs };
+}
+function renderEmptyMarksWarn(elId, scope){
+  const el = document.getElementById(elId); if (!el) return;
+  const w = emptyMarksWindow();
+  if (!w){ el.innerHTML = ''; return; }
+  let dismissed = false; try{ dismissed = sessionStorage.getItem('gj_emw_' + w.date + '_' + elId) === '1'; }catch(e){}
+  if (dismissed){ el.innerHTML = ''; return; }
+  const pupils = emptyMarksList(scope ? scope.ct : null);
+  const cols = emptyColumnsList(scope ? ((cls, sub) => scope.ct.some(c => classesEquivalent(c, cls)) || scope.pairs.some(p => classesEquivalent(p[0], cls) && String(p[1]).toUpperCase() === String(sub).toUpperCase())) : null);
+  if (!pupils.length && !cols.length){ el.innerHTML = ''; return; }
+  const n = pupils.reduce((a, x) => a + x.names.length, 0);
+  let h = '<div class="panel" style="border:2px solid #f59e0b;background:#fffbeb;margin-bottom:14px;"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;"><div><strong style="color:#92400e;">&#9888; ' + (w.days === 0 ? 'Vacation is today.' : 'Vacation is in ' + w.days + ' day' + (w.days === 1 ? '' : 's') + '.') + ' Some marks are still missing.</strong><p class="hint" style="margin:4px 0 8px;">Please check before the report cards are printed.</p></div><button class="btn btn-sm" onclick="emptyMarksDismiss(\'' + elId + '\')">Hide for now</button></div>';
+  if (cols.length){
+    h += '<div style="margin:6px 0 4px;"><b>Marks nobody has entered (empty or 0 for every pupil):</b></div>'
+      + cols.map(x => '<div style="margin:3px 0;"><b>' + escapeHtml(x.cls) + '</b> · ' + escapeHtml(x.subject) + ': ' + (x.all ? '<span style="color:#b91c1c;">nothing entered at all</span>' : escapeHtml(x.cols.join(', ')) + ' empty') + '</div>').join('');
+  }
+  if (pupils.length){
+    h += '<div style="margin:10px 0 4px;"><b>' + n + ' pupil' + (n === 1 ? ' has' : 's have') + ' no marks at all (every box empty or 0 in every subject):</b></div>'
+      + pupils.map(x => '<div style="margin:3px 0;"><b>' + escapeHtml(x.cls) + '</b> (' + x.names.length + '): ' + x.names.map(escapeHtml).join(', ') + '</div>').join('');
+  }
+  el.innerHTML = h + '</div>';
+}
+function emptyMarksDismiss(elId){ try{ const w = emptyMarksWindow(); sessionStorage.setItem('gj_emw_' + (w ? w.date : '') + '_' + elId, '1'); }catch(e){} const el = document.getElementById(elId); if (el) el.innerHTML = ''; }
 function renderDashboard(){
+  try{ renderEmptyMarksWarn('dash-empty-warn', null); }catch(e){}
   document.getElementById('dash-date').textContent = new Date().toLocaleDateString('en-GB',{weekday:'long'}) + ', ' + fmtDate(todayStr());
   let totalCollected = 0, totalOutstanding = 0, owingCount = 0, paidCount = 0;
   const activeStudents = DATA.students.filter(s => !s.status || s.status==='active');
@@ -6030,8 +6110,8 @@ function renderStudents(){
         <div class="row-actions">
           <select style="font-size:11.5px;padding:3px;" onchange="updateStudentStatus('${s.id}', this.value)">
             <option value="active" ${(!s.status||s.status==='active')?'selected':''}>Active</option>
-            <option value="graduated" ${s.status==='graduated'?'selected':''}>Graduated</option>
-            <option value="withdrawn" ${s.status==='withdrawn'?'selected':''}>Withdrawn</option>
+            <option value="graduated" ${s.status==='graduated'?'selected':''}>Graduated (wrote BECE)</option>
+            <option value="withdrawn" ${s.status==='withdrawn'?'selected':''}>Withdrawn (left school)</option>
           </select>
           <button class="btn btn-sm" onclick="openStudentModal('${s.id}')">Edit</button>
           <button class="btn btn-sm btn-danger" onclick="deleteStudent('${s.id}')">Delete</button>
@@ -6152,7 +6232,12 @@ function setFeePlan(id, plan){
 function updateStudentStatus(id, status){
   const s = DATA.students.find(x=>x.id===id);
   if (!s) return;
-  if (status !== 'active' && !confirm(`Mark ${s.name} as ${status}? They'll stay fully in the database — fees, payments, and academic history intact — but drop off the active list by default.`)) { renderStudents(); return; }
+  if (status !== 'active'){
+    const why = status === 'graduated'
+      ? `Graduated is for pupils who finished JHS and wrote the BECE.${/jhs\s*3|j\.?h\.?s\.?\s*3|^3$/i.test(String(s.class || '').trim()) ? '' : ' ' + s.name + ' is in ' + s.class + ', not JHS 3. If this pupil skipped ahead and has finished, press OK. If they are simply leaving, press Cancel and use Withdrawn.'}`
+      : 'Withdrawn is for any pupil who has left the school.';
+    if (!confirm(`Mark ${s.name} as ${status}? ${why}\n\nThey are taken off the class lists, score entry, report cards, attendance, houses and every teacher's page. Fees and payments stay intact. To find them later, use the status filter on the Students page; setting them back to Active brings them back with their marks.`)) { renderStudents(); return; }
+  }
   s.status = status;
   s.statusDate = new Date().toISOString();
   s.updatedAt = new Date().toISOString();
@@ -7126,6 +7211,7 @@ function saveMyEmis(){
 }
 function renderTeacherScores(){
   const teacher = getTeacherObj();
+  try{ renderEmptyMarksWarn('ts-empty-warn', emptyMarksScopeForTeacher(teacher)); }catch(e){}
   if (!teacher){ document.getElementById('teacherscores-content').innerHTML = '<div class="empty-state">Teacher account not found — please log in again.</div>'; return; }
   if (teacherScoresState.viewAs && session.role === 'admin') document.getElementById('teacherscores-sub').innerHTML = 'Entering scores for <strong>' + escapeHtml(teacher.name) + '</strong> · <a href="#" onclick="ovBackFromScores();return false;" style="color:var(--ink);font-weight:700;">← Back to Overview</a>';
   else document.getElementById('teacherscores-sub').textContent = `Logged in as ${teacher.name} — pick a subject, then a class.`;
@@ -7251,11 +7337,22 @@ function getOrCreateAcademicClassForTeacher(level, cls){
   rosterStudents.forEach(rs => {
     if (!existingIds.has(rs.id)){
       const stashed = DATA.academic.stash && DATA.academic.stash[rs.id];
-      if (stashed && stashed.key === key && stashed.entry){ ac.students.push(stashed.entry); delete DATA.academic.stash[rs.id]; return; }   // came back from Withdrawn: marks restored
+      if (stashed && stashed.entry){ delete DATA.academic.stash[rs.id]; acEntryJoin(stashed.entry, {}); ac.students.push(stashed.entry); Object.keys(stashed.entry.scores || {}).forEach(sub => { if (acScoreHasMarks(stashed.entry.scores[sub]) && ac.subjects.indexOf(sub) < 0) ac.subjects.push(sub); }); return; }   // came back from the leavers' sheet: marks restored
+      const moved = acTakeEntryElsewhere(rs.id, key);
+      if (moved){ ac.students.push(moved); Object.keys(moved.scores || {}).forEach(sub => { if (acScoreHasMarks(moved.scores[sub]) && ac.subjects.indexOf(sub) < 0) ac.subjects.push(sub); }); return; }   // moved from another class: marks come along
       ac.students.push({ id: uid(), studentId: rs.id, name: rs.name, scores: {}, conduct:'', interest:'', attendance:'', arrears:0, teacherRemark:'', headRemark:'', promotedTo:'' });
     }
   });
   return ac;
+}
+function acTakeEntryElsewhere(studentId, exceptKey){
+  let found = null;
+  Object.keys(DATA.academic.classes || {}).forEach(k => {
+    if (k === exceptKey) return;
+    const c = DATA.academic.classes[k], i = (c.students || []).findIndex(e => e.studentId === studentId);
+    if (i >= 0){ const e = c.students.splice(i, 1)[0]; if (found) acEntryJoin(found, e); else found = e; }
+  });
+  return found;
 }
 function ensureSubjectInClass(ac, subject){
   if (!ac.subjects.includes(subject)) ac.subjects.push(subject);
@@ -8037,6 +8134,15 @@ function mergeStudentInto(keep, dup){
     else if (!kp && !ka) r.absent.push(keep.id);
     r.updatedAt = now;
   });
+  // a copy that had already left (withdrawn or graduated) brings its saved record along
+  try{
+    const stashed = DATA.academic && DATA.academic.stash && DATA.academic.stash[dup.id];
+    if (stashed && stashed.entry){
+      const sc = DATA.academic.classes[stashed.key];
+      if (sc) sc.students.push(stashed.entry);
+      delete DATA.academic.stash[dup.id];
+    }
+  }catch(e){}
   // academic records: join the two entries, never losing a mark
   const empty = v => v === undefined || v === null || v === '';
   Object.keys((DATA.academic && DATA.academic.classes) || {}).forEach(k => {
@@ -8068,6 +8174,7 @@ function mergeStudentInto(keep, dup){
   });
   DATA.students = DATA.students.filter(x => x.id !== dup.id);
   queueTombstone('Students', dup.id);
+  try{ pruneDeletedStudents(); }catch(e){}
 }
 /* Is it really the same child? 1) compare the parent / guardian details; 2) if one of them has none, compare the photos. */
 function phoneKey(p){ const d = String(p || '').replace(/\D/g, ''); return d.length >= 7 ? d.slice(-9) : ''; }
@@ -8177,28 +8284,84 @@ function dupDecide(aId, bId, same){
   renderStudents();
   renderDupReview();
 }
+/* ---- pupils who leave or move: their record sheet entry follows them ---- */
+function isLeaver(s){ return !!s && (s.status === 'withdrawn' || s.status === 'graduated'); }
+function acLevelOf(cls){
+  for (const l of Object.keys(TEACHER_SETUP_CLASSES_BY_LEVEL)) if (TEACHER_SETUP_CLASSES_BY_LEVEL[l].some(c => classesEquivalent(c, cls))) return l;
+  const k = Object.keys((DATA.academic && DATA.academic.classes) || {}).find(x => classesEquivalent(DATA.academic.classes[x].class, cls));
+  if (k) return DATA.academic.classes[k].level;
+  const t = String(cls || '').toLowerCase();
+  return /jhs|jh\s*\d|junior/.test(t) ? 'JHS' : (/creche|nursery|kg|kindergarten|pre/.test(t) ? 'Preschool' : 'Primary');
+}
+function acScoreHasMarks(sc){ return !!sc && ['classwork','homework','classTest1','classTest2','examRaw','classScore','examScore'].some(f => Number(sc[f]) > 0); }
+function acEntryHasMarks(e){ return !!e && (Object.keys(e.scores || {}).some(k => acScoreHasMarks(e.scores[k])) || Object.keys(e.mockScores || {}).some(k => Object.keys(e.mockScores[k] || {}).length)); }
+/* join entry e into t without ever losing a mark: t's real marks win, e fills what t has not got */
+function acEntryJoin(t, e){
+  const empty = v => v === undefined || v === null || v === '';
+  t.scores = t.scores || {};
+  Object.keys(e.scores || {}).forEach(sub => {
+    if (!acScoreHasMarks(t.scores[sub])){ if (acScoreHasMarks(e.scores[sub]) || !t.scores[sub]) t.scores[sub] = e.scores[sub]; }
+    else Object.keys(e.scores[sub] || {}).forEach(f => { if (empty(t.scores[sub][f]) && !empty(e.scores[sub][f])) t.scores[sub][f] = e.scores[sub][f]; });
+  });
+  Object.keys(e.mockScores || {}).forEach(sub => {
+    t.mockScores = t.mockScores || {}; t.mockScores[sub] = t.mockScores[sub] || {};
+    Object.keys(e.mockScores[sub] || {}).forEach(m => { if (empty(t.mockScores[sub][m])) t.mockScores[sub][m] = e.mockScores[sub][m]; });
+  });
+  ['conduct','interest','attendance','teacherRemark','headRemark','promotedTo'].forEach(f => { if (empty(t[f]) && !empty(e[f])) t[f] = e[f]; });
+  if (!(Number(t.arrears) > 0) && Number(e.arrears) > 0) t.arrears = e.arrears;
+  if (e.mockRemarks && typeof e.mockRemarks === 'object'){ const mr = (t.mockRemarks && typeof t.mockRemarks === 'object') ? t.mockRemarks : {}; Object.keys(e.mockRemarks).forEach(m => { if (!mr[m]) mr[m] = e.mockRemarks[m]; }); t.mockRemarks = mr; }
+  return t;
+}
+/* put an entry into the class the pupil is in now (marks, remarks and mocks all come along) */
+function acPlaceEntry(entry, cls){
+  const level = acLevelOf(cls), key = level + '|' + normalizeClassLabel(cls);
+  let c = DATA.academic.classes[key];
+  if (!c){ c = { level, class: normalizeClassLabel(cls), subjects: [], students: [], termHistory: [], termLabel: { term: DATA.academic.settings.term || '', year: DATA.academic.settings.year || '' } }; DATA.academic.classes[key] = c; }
+  Object.keys(entry.scores || {}).forEach(sub => { if (acScoreHasMarks(entry.scores[sub]) && c.subjects.indexOf(sub) < 0) c.subjects.push(sub); });
+  Object.keys(entry.mockScores || {}).forEach(sub => { if (Object.keys(entry.mockScores[sub] || {}).length && c.subjects.indexOf(sub) < 0) c.subjects.push(sub); });
+  const t = c.students.find(x => x.studentId === entry.studentId);
+  if (t) acEntryJoin(t, entry); else c.students.push(entry);
+  return c;
+}
 function pruneDeletedStudents(){
   if (!DATA.students || !DATA.students.length || !DATA.academic) return false;
-  const ids = new Set(DATA.students.map(x => x.id));
-  const gone = new Set(DATA.students.filter(x => x.status === 'withdrawn').map(x => x.id));
+  const byId = {}; DATA.students.forEach(x => { byId[x.id] = x; });
   DATA.academic.stash = DATA.academic.stash || {};
+  const now = new Date().toISOString(), set = DATA.academic.settings || {};
   let changed = false;
+  const movers = [];
   Object.keys(DATA.academic.classes || {}).forEach(k => {
     const c = DATA.academic.classes[k];
     const before = (c.students || []).length, seen = new Set();
     c.students = (c.students || []).filter(e => {
       if (!e.studentId) return true;
-      if (!ids.has(e.studentId)) return false;                                           // deleted or joined into another record
-      if (gone.has(e.studentId)){ DATA.academic.stash[e.studentId] = { key: k, entry: e }; return false; }   // withdrawn: off the lists, marks kept aside
+      const st = byId[e.studentId];
+      if (!st) return false;                                                             // deleted or joined into another record
+      if (isLeaver(st)){                                                                 // withdrawn or graduated: off every live list, record kept on the leavers' sheet
+        DATA.academic.stash[e.studentId] = { key: k, entry: e, status: st.status, name: st.name, cls: st.class, level: c.level, date: st.statusDate || now, term: (c.termLabel && c.termLabel.term) || set.term || '', year: (c.termLabel && c.termLabel.year) || set.year || '' };
+        return false;
+      }
       if (seen.has(e.studentId)) return false;                                           // the same pupil twice
+      if (st.class && !classesEquivalent(st.class, c.class)){ movers.push({ e, cls: st.class }); return false; }   // moved to another class: the record goes with them
       seen.add(e.studentId); return true;
     });
     if (c.students.length !== before) changed = true;
   });
+  movers.forEach(m => { acPlaceEntry(m.e, m.cls); changed = true; });
   (DATA.attendance || []).forEach(r => {
-    const p = (r.present || []).filter(x => ids.has(x)), a = (r.absent || []).filter(x => ids.has(x));
-    if (p.length !== (r.present || []).length || a.length !== (r.absent || []).length){ r.present = p; r.absent = a; r.updatedAt = new Date().toISOString(); changed = true; }
+    const p = (r.present || []).filter(x => byId[x]), a = (r.absent || []).filter(x => byId[x]);
+    if (p.length !== (r.present || []).length || a.length !== (r.absent || []).length){ r.present = p; r.absent = a; r.updatedAt = now; changed = true; }
   });
+  Object.keys(DATA.academic.stash).forEach(id => { if (!byId[id]){ delete DATA.academic.stash[id]; changed = true; } });   // deleted for good
+  try{
+    const H = DATA.houses && DATA.houses.mem;                                               // a deleted pupil has no house any more
+    if (H) Object.keys(H).forEach(k => { if (k.indexOf('s:') === 0 && !byId[k.slice(2)]){ delete H[k]; changed = true; } });
+    const D = DATA.dutyRoster;                                                              // ...and is not a prefect on duty
+    if (D){
+      (D.weeks || []).forEach(w => ['sM', 'sF'].forEach(f => { if (w[f] && !byId[w[f]]){ w[f] = ''; changed = true; } }));
+      if (D.exclude && D.exclude.some(x => !byId[x] && !(DATA.teachers || []).some(t => t.id === x) && !(DATA.staff || []).some(t => t.id === x))){ D.exclude = D.exclude.filter(x => byId[x] || (DATA.teachers || []).some(t => t.id === x) || (DATA.staff || []).some(t => t.id === x)); changed = true; }
+    }
+  }catch(e){}
   return changed;
 }
 /* tidy the score lists before a page that shows them opens */
@@ -8212,9 +8375,10 @@ function deleteStudent(id){
   const feedingBillCount = DATA.registries.feeding.billingEntries.filter(e=>e.studentId===id).length;
   const totalRecords = tuitionCount + admissionCount + feedingPayCount + feedingBillCount;
   const warning = totalRecords > 0
-    ? ` This student has ${totalRecords} payment/billing record(s) across fees — deleting them removes those too, so your totals stay accurate. This can't be undone (though a backup can restore it).`
+    ? ` This student has ${totalRecords} payment/billing record(s) across fees — deleting them removes those too, so your totals stay accurate.`
     : '';
-  if (!confirm(`Delete ${s.name}?${warning}`)) return;
+  const warnAll = ' Their marks, attendance, house, duty and every other record are removed too,. This can\'t be undone (though a backup can restore it). To keep a pupil\'s history, mark them Withdrawn or Graduated instead.';
+  if (!confirm(`Delete ${s.name}?${warning}${warnAll}`)) return;
   const tuitionIds = DATA.payments.filter(p=>p.studentId===id).map(p=>p.id);
   const admissionIds = DATA.registries.admission.payments.filter(p=>p.studentId===id).map(p=>p.id);
   const feedingPayIds = DATA.registries.feeding.payments.filter(p=>p.studentId===id).map(p=>p.id);
@@ -8226,7 +8390,8 @@ function deleteStudent(id){
   DATA.registries.admission.payments = DATA.registries.admission.payments.filter(p=>p.studentId!==id);
   DATA.registries.feeding.payments = DATA.registries.feeding.payments.filter(p=>p.studentId!==id);
   DATA.registries.feeding.billingEntries = DATA.registries.feeding.billingEntries.filter(e=>e.studentId!==id);
-  pruneDeletedStudents();
+  try{ if (DATA.academic && DATA.academic.stash) delete DATA.academic.stash[id]; }catch(e){}
+  pruneDeletedStudents();   // marks, attendance days, house and duty entries of this pupil go with them
   queueTombstone('Students', id);
   tuitionIds.forEach(tid => queueTombstone('Payments', tid));
   admissionIds.forEach(tid => queueTombstone('AdmissionPayments', tid));
@@ -8235,7 +8400,7 @@ function deleteStudent(id){
   otherPayIds.forEach(tid => queueTombstone('OtherPayments', tid));
   saveData();
   renderStudents();
-  toast('Student and their payment records deleted.');
+  toast('Student and all their records deleted.');
 }
 
 /* ---------- PAYMENTS ---------- */
@@ -8876,7 +9041,7 @@ function renderFeedRoster(){
   const cls = document.getElementById('feed-roster-class').value;
   const wrap = document.getElementById('feed-roster-wrap');
   if (!cls){ wrap.innerHTML = '<div class="panel"><div class="empty-state">Choose a class above to see its children.</div></div>'; return; }
-  const inClass = DATA.students.filter(s => s.class === cls).sort((a,b)=>a.name.localeCompare(b.name));
+  const inClass = DATA.students.filter(s => s.class === cls && (!isLeaver(s) || feedingBalance(s.id) > 0)).sort((a,b)=>a.name.localeCompare(b.name));
   if (inClass.length === 0){ wrap.innerHTML = '<div class="panel"><div class="empty-state">No students in this class yet.</div></div>'; return; }
   const payers = inClass.filter(s => !s.noFeeding), excluded = inClass.filter(s => s.noFeeding);
   const rd = payers.map(feedRowData);
@@ -8900,7 +9065,7 @@ function renderFeedRoster(){
 function feedListRender(){
   const list = document.getElementById('fc-list'); if (!list) return;
   const cls = document.getElementById('feed-roster-class').value;
-  let rd = DATA.students.filter(s => s.class === cls && !s.noFeeding).map(feedRowData);
+  let rd = DATA.students.filter(s => s.class === cls && !s.noFeeding && (!isLeaver(s) || feedingBalance(s.id) > 0)).map(feedRowData);
   const total = rd.length, q = feedUi.q.trim().toLowerCase();
   if (q) rd = rd.filter(r => r.s.name.toLowerCase().indexOf(q) >= 0);
   if (feedUi.f === 'owing') rd = rd.filter(r => r.bal > 0); else if (feedUi.f === 'paid') rd = rd.filter(r => r.bal <= 0);
@@ -9967,6 +10132,17 @@ function confirmAcImport(level, cls){
   const students = parsed.students.map(s => {
     const prev = existingByName[s.name.toUpperCase()];
     const studentId = prev ? prev.studentId : findOrCreateLinkedStudent(s.name, cls);
+    if (sameTerm && prev && prev.scores){
+      Object.keys(prev.scores).forEach(sub => { if (!s.scores[sub] && parsed.subjects.indexOf(sub) >= 0) s.scores[sub] = prev.scores[sub]; });
+    }
+    Object.keys(s.scores).forEach(sub => {
+      const e = s.scores[sub];
+      if (e && e._partsBlank){
+        const pv = prev && prev.scores && prev.scores[sub];
+        if (sameTerm && pv && pv.classwork === undefined && pv.classScore){ e.classScore = pv.classScore; e.examScore = Math.round(((e.examRaw || 0) / 100) * 50 * 100) / 100; }
+        delete e._partsBlank;
+      }
+    });
     return {
       id: prev ? prev.id : uid(),
       studentId: studentId,
@@ -10071,11 +10247,18 @@ function acSheetBuild(level, cls){
   const set = DATA.academic.settings || {};
   const rows = [['GJ-CLASS-SHEET', level, cls, ((set.term || '') + ' ' + (set.year || '')).trim()]];
   const head = ['NAME'];
-  subs.forEach(x => { head.push(x + ' | CLASS SCORE (50)'); head.push(x + ' | EXAM SCORE (50)'); });
+  subs.forEach(x => { head.push(x + ' | CLASS WORK (20)'); head.push(x + ' | HOME WORK (20)'); head.push(x + ' | CLASS TEST 1 (30)'); head.push(x + ' | CLASS TEST 2 (30)'); head.push(x + ' | EXAM (100)'); });
   head.push('CONDUCT', 'INTEREST', 'ATTENDANCE', 'ARREARS'); rows.push(head);
   stus.forEach(s => {
     const r = [s.name];
-    subs.forEach(x => { const sc = s.rec && s.rec.scores && s.rec.scores[x]; r.push(sc ? sc.classScore : '', sc ? sc.examScore : ''); });
+    subs.forEach(x => {
+      const sc = s.rec && s.rec.scores && s.rec.scores[x];
+      if (!sc){ r.push('', '', '', '', ''); return; }
+      const hasParts = ['classwork', 'homework', 'classTest1', 'classTest2'].some(k => sc[k] !== undefined && sc[k] !== null && sc[k] !== '');
+      const ex = sc.examRaw !== undefined && sc.examRaw !== null ? sc.examRaw : (sc.examScore !== undefined && sc.examScore !== null && sc.examScore !== '' ? Math.round(sc.examScore * 2 * 100) / 100 : '');
+      if (hasParts) r.push(sc.classwork || 0, sc.homework || 0, sc.classTest1 || 0, sc.classTest2 || 0, ex);
+      else r.push('', '', '', '', ex);   // older import: only the scaled class score was saved, so it is kept as is on re-import
+    });
     r.push(s.rec ? s.rec.conduct || '' : '', s.rec ? s.rec.interest || '' : '', s.rec ? s.rec.attendance || '' : '', s.rec && s.rec.arrears ? s.rec.arrears : '');
     rows.push(r);
   });
@@ -10112,7 +10295,16 @@ function acParseClassSheet(rows){
   const head = (rows[0] || []).map(h => String(h || '').trim()), up = head.map(h => h.toUpperCase());
   const nameCol = Math.max(0, up.findIndex(h => /^(NAME|STUDENT|FULL NAME)/.test(h)));
   const subj = {}, order = [];
-  head.forEach((h, i) => { const m = /^(.*?)\s*[|:\-–—]?\s*(CLASS|EXAM)\s*SCORE/i.exec(h); if (m && m[1].trim()){ const nm = m[1].trim().toUpperCase(); if (!subj[nm]){ subj[nm] = {}; order.push(nm); } subj[nm][/^CLASS/i.test(m[2]) ? 'c' : 'e'] = i; } });
+  head.forEach((h, i) => {
+    let m = /^(.*?)\s*[|:\-–—]?\s*(CLASS|EXAM)\s*SCORE/i.exec(h);
+    if (m && m[1].trim()){ const nm = m[1].trim().toUpperCase(); if (!subj[nm]){ subj[nm] = {}; order.push(nm); } subj[nm][/^CLASS/i.test(m[2]) ? 'c' : 'e'] = i; return; }
+    m = /^(.*?)\s*[|:\-–—]\s*(CLASS\s*WORK|HOME\s*WORK|CLASS\s*TEST\s*1|CLASS\s*TEST\s*2|EXAM)\b/i.exec(h);
+    if (m && m[1].trim()){
+      const nm = m[1].trim().toUpperCase(), t = m[2].toUpperCase().replace(/\s+/g, ' ');
+      const k = t === 'CLASS WORK' ? 'cw' : t === 'HOME WORK' ? 'hw' : t === 'CLASS TEST 1' ? 'ct1' : t === 'CLASS TEST 2' ? 'ct2' : 'ex';
+      if (!subj[nm]){ subj[nm] = {}; order.push(nm); } subj[nm][k] = i;
+    }
+  });
   if (!order.length) return { meta, parsed: parseAssessmentRows(rows.length && meta ? rows : rows) };
   const col = lab => up.findIndex(h => h === lab || h.indexOf(lab) === 0);
   const cC = col('CONDUCT'), cI = col('INTEREST'), cA = col('ATTENDANCE'), cR = col('ARREARS');
@@ -10120,7 +10312,20 @@ function acParseClassSheet(rows){
   rows.slice(1).forEach((r, ri) => {
     const name = String(r[nameCol] || '').trim(); if (!name || /^TOTAL/i.test(name)) return;
     const scores = {}; let any = false;
-    order.forEach(nm => { const a = numOrNull(String(r[subj[nm].c] === undefined ? '' : r[subj[nm].c]).replace(/,/g, '.')), b = numOrNull(String(r[subj[nm].e] === undefined ? '' : r[subj[nm].e]).replace(/,/g, '.')); if (a === null && b === null) return; if ((a !== null && (a < 0 || a > 100)) || (b !== null && (b < 0 || b > 100))) bad.push(name + ' · ' + nm); scores[nm] = { classScore: a || 0, examScore: b || 0 }; any = true; });
+    order.forEach(nm => {
+      if (subj[nm].cw !== undefined || subj[nm].ex !== undefined){
+        const g = k => subj[nm][k] === undefined ? null : numOrNull(String(r[subj[nm][k]] === undefined ? '' : r[subj[nm][k]]).replace(/,/g, '.'));
+        const cw = g('cw'), hw = g('hw'), t1 = g('ct1'), t2 = g('ct2'), ex = g('ex');
+        if ([cw, hw, t1, t2, ex].every(v => v === null)) return;
+        const lim = [[cw, 20, 'Class Work'], [hw, 20, 'Home Work'], [t1, 30, 'Class Test 1'], [t2, 30, 'Class Test 2'], [ex, 100, 'Exam']];
+        lim.forEach(l => { if (l[0] !== null && (l[0] < 0 || l[0] > l[1])) bad.push(name + ' · ' + nm + ' · ' + l[2] + ' ' + l[0] + ' (max ' + l[1] + ')'); });
+        const c = (v, mx) => v === null ? 0 : Math.max(0, Math.min(mx, v));
+        const sc = caComponentsToScaled(c(cw, 20), c(hw, 20), c(t1, 30), c(t2, 30), c(ex, 100));
+        scores[nm] = { classwork: c(cw, 20), homework: c(hw, 20), classTest1: c(t1, 30), classTest2: c(t2, 30), examRaw: c(ex, 100), classScore: sc.classScore, examScore: sc.examScore };
+        if ([cw, hw, t1, t2].every(v => v === null)) scores[nm]._partsBlank = true;
+        any = true; return;
+      }
+      const a = numOrNull(String(r[subj[nm].c] === undefined ? '' : r[subj[nm].c]).replace(/,/g, '.')), b = numOrNull(String(r[subj[nm].e] === undefined ? '' : r[subj[nm].e]).replace(/,/g, '.')); if (a === null && b === null) return; if ((a !== null && (a < 0 || a > 100)) || (b !== null && (b < 0 || b > 100))) bad.push(name + ' · ' + nm); scores[nm] = { classScore: a || 0, examScore: b || 0 }; any = true; });
     if (!any) return;
     students.push({ name, scores, conduct: cC >= 0 ? String(r[cC] || '').trim() : '', interest: cI >= 0 ? String(r[cI] || '').trim() : '', attendance: cA >= 0 ? String(r[cA] || '').trim() : '', arrears: cR >= 0 ? numOrNull(r[cR]) : null });
   });
@@ -10134,7 +10339,7 @@ function acRunCsv(text){
   if (res.meta && res.meta.cls){ document.getElementById('ac-level').value = res.meta.level || document.getElementById('ac-level').value; document.getElementById('ac-class').value = res.meta.cls; }
   window._acPendingParse = parsed;
   acShowPreview(parsed, !!res.meta);
-  if (parsed.bad && parsed.bad.length) out.insertAdjacentHTML('afterbegin', '<div class="gate-error" style="margin-top:12px;">Check these marks, they are outside 0 to 100: ' + parsed.bad.slice(0, 8).map(escapeHtml).join('; ') + (parsed.bad.length > 8 ? '…' : '') + '</div>');
+  if (parsed.bad && parsed.bad.length) out.insertAdjacentHTML('afterbegin', '<div class="gate-error" style="margin-top:12px;">Check these marks, they are above the highest allowed (or below 0), so they were set to the highest allowed: ' + parsed.bad.slice(0, 8).map(escapeHtml).join('; ') + (parsed.bad.length > 8 ? '…' : '') + '</div>');
 }
 
 function populateAcClassDropdown(){
@@ -11361,6 +11566,7 @@ function teacherAllowedClasses(){
 function summaryVisibleStudents(){
   let list = DATA.students;
   if (session.role === 'teacher'){
+    list = list.filter(s => !isLeaver(s));
     const allowed = teacherAllowedClasses();
     list = list.filter(s => allowed.some(a => classesEquivalent(a, s.class)));
   }
@@ -14659,7 +14865,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.18-b';
+const APP_VERSION = '2026.12.19-f';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
@@ -14876,6 +15082,15 @@ function promoteAllStudents(){
   if (!confirm(`This moves ${activeStudents.length} active student(s) up one class following your Promotion Path, and marks anyone currently in "${path[path.length-1]}" as Graduated. This can't be undone automatically (though a backup can restore it). Continue?`)) return;
   let promoted = 0, graduated = 0;
   const unmatched = [];
+  const archived = {};
+  const archiveBeforeMove = s => {
+    Object.keys(DATA.academic.classes || {}).forEach(k => {
+      const c = DATA.academic.classes[k], i = (c.students || []).findIndex(e => e.studentId === s.id);
+      if (i < 0) return;
+      const e = c.students.splice(i, 1)[0];
+      (archived[k] = archived[k] || { c, list: [] }).list.push(e);
+    });
+  };
   activeStudents.forEach(s => {
     const idx = path.findIndex(p => p.toLowerCase() === s.class.trim().toLowerCase() || classesEquivalent(p, s.class));
     if (idx === -1){ unmatched.push(`${s.name} (${s.class})`); return; }
@@ -14885,11 +15100,18 @@ function promoteAllStudents(){
       s.updatedAt = new Date().toISOString();
       graduated++;
     } else {
+      archiveBeforeMove(s);
       s.class = path[idx+1];
       s.updatedAt = new Date().toISOString();
       promoted++;
     }
   });
+  Object.keys(archived).forEach(k => {
+    const a = archived[k], c = a.c;
+    c.termHistory = c.termHistory || [];
+    c.termHistory.push({ id: uid(), term: (c.termLabel && c.termLabel.term) || '', year: (c.termLabel && c.termLabel.year) || '', archivedAt: new Date().toISOString(), subjects: c.subjects, students: JSON.parse(JSON.stringify(a.list)), note: 'Promoted' });
+  });
+  try{ pruneDeletedStudents(); }catch(e){}
   saveData();
   fb.innerHTML = `<strong style="color:var(--green);">Done.</strong> ${promoted} promoted, ${graduated} graduated.` +
     (unmatched.length ? `<br><strong style="color:var(--red);">${unmatched.length} skipped</strong> — their class wasn't found in your Promotion Path, so nothing was changed for them: ${unmatched.slice(0,15).map(escapeHtml).join(', ')}${unmatched.length>15?'…':''}` : '');
@@ -15059,6 +15281,7 @@ function gjTypeset(root){
 /* ---------- Teacher "My Day": attendance, scores and homework & tests in one place ---------- */
 async function renderTeacherHome(){
   const t = getTeacherObj(), root = document.getElementById('th-root');
+  try{ renderEmptyMarksWarn('th-empty-warn', emptyMarksScopeForTeacher(t)); }catch(e){}
   if (!t){ root.innerHTML = '<div class="empty-state">Teacher account not found — please log in again.</div>'; return; }
   const hr = new Date().getHours();
   document.getElementById('th-title').textContent = (hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening') + ', ' + String(t.name).split(' ').slice(-1)[0];
@@ -16840,7 +17063,7 @@ function houseChip(id){ const h = houseInfo(id); if (!h) return ''; return '<spa
 function houseSibKey(s){ const d = String(s.guardianPhone || '').replace(/\D/g, ''); return d.length >= 7 ? d.slice(-9) : ''; }
 function housePeople(){
   const out = [];
-  (DATA.students || []).forEach(s => out.push({ key: 's:' + s.id, cat: 's', cls: s.class || '', sib: houseSibKey(s), name: s.name || '' }));
+  (DATA.students || []).filter(s => !isLeaver(s)).forEach(s => out.push({ key: 's:' + s.id, cat: 's', cls: s.class || '', sib: houseSibKey(s), name: s.name || '' }));
   (DATA.teachers || []).filter(t => !isProprietorRec(t)).forEach(t => out.push({ key: 't:' + t.id, cat: 'p', cls: '', sib: '', name: t.name || '' }));
   (DATA.staff || []).forEach(o => out.push({ key: 'o:' + o.id, cat: 'p', cls: '', sib: '', name: o.name || '' }));
   return out;
