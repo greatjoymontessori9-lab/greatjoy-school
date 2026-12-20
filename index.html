@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.19-h';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.19-i';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -2034,6 +2034,10 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
         <div class="view-header">
           <div><h1 class="view-title">Settings</h1></div>
         </div>
+        <div class="panel admin-only" style="margin-bottom:14px;"><h3 style="margin:0 0 4px;">Sync check</h3>
+          <p class="hint" style="margin:0 0 8px;">If the top bar stays on "Syncing…" or says "Not saved online", press this. It tests the school server and shows how long each step takes, so we can see exactly what is slow.</p>
+          <button class="btn btn-sm btn-primary" onclick="syncCheck()">Run sync check</button>
+          <pre id="sync-check-out" style="white-space:pre-wrap;font-size:12px;margin:10px 0 0;"></pre></div>
         <div class="panel admin-only" id="admins-panel" data-main-only="1"><h3>Admins</h3>
           <p class="hint">Give each admin their own password and profile, so you can tell who did what. They sign in on the same login page with the Admin button and their own password.</p>
           <div id="admins-list" class="msg-cards" style="margin:10px 0;"></div>
@@ -2560,12 +2564,12 @@ let onlineListenerAdded = false;
 /* Admin goes first: the admin's device checks more often, pushes sooner and may wait longer for the server; every other device waits a
    random few seconds so they do not all arrive together, and steps aside (then retries) while the admin is saving. */
 function syncPrio(){ return (session && session.role === 'admin' && !session.assistant && !session.teacherId) ? 'admin' : 'user'; }
-function syncNextDelay(){ return syncPrio() === 'admin' ? 20000 : 50000 + Math.floor(Math.random() * 30000); }
+function syncNextDelay(){ return syncPrio() === 'admin' ? 30000 : 60000 + Math.floor(Math.random() * 40000); }
 let syncBusyTries = 0;
 function isBusyErr(e){ return /\bbusy\b|lock|timed? ?out|try again/i.test(String((e && e.message) || e || '')); }
 function scheduleSyncSoon(){
   if (syncSoonHandle) clearTimeout(syncSoonHandle);
-  const wait = syncPrio() === 'admin' ? 1500 : 4000 + Math.floor(Math.random() * 5000);
+  const wait = syncPrio() === 'admin' ? 5000 : 15000 + Math.floor(Math.random() * 15000);   // marks are kept safely on this device straight away; sending them can wait a little
   syncSoonHandle = setTimeout(()=>{ syncSoonHandle = null; if (navigator.onLine) performSync(true, false); }, wait);
 }
 function syncRetryBusy(){
@@ -2815,10 +2819,21 @@ async function uploadPendingImages(){
   return changed;
 }
 
+function callLimitMs(action){ return /^(version|ping|heartbeat|presence)$/.test(String(action)) ? 25000 : (/^(pull|push)$/.test(String(action)) ? 150000 : 90000); }
 async function remoteFetchCall(body){
-  const res = await fetch(OFFLINE_SCRIPT_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(Object.assign({}, body, { pin: REMOTE_PIN })) });
-  if (!res.ok) throw new Error('Network error: ' + res.status);
-  const d = await res.json();
+  const ac = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const timer = ac ? setTimeout(() => { try{ ac.abort(); }catch(e){} }, callLimitMs(body && body.action)) : null;
+  let res, text;
+  try{
+    res = await fetch(OFFLINE_SCRIPT_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(Object.assign({}, body, { pin: REMOTE_PIN })), signal: ac ? ac.signal : undefined });
+    if (!res.ok) throw new Error('Network error: ' + res.status);
+    text = await res.text();
+  }catch(e){
+    if (e && e.name === 'AbortError') throw new Error('The school server took too long to answer (timed out). Trying again shortly.');
+    throw e;
+  }finally{ if (timer) clearTimeout(timer); }
+  window._lastBytes = text.length;
+  const d = JSON.parse(text);
   if (d && d.error){
     if (/Invalid PIN/i.test(d.error)){ try{ localStorage.removeItem('gj_remote_pin'); }catch(e){} throw new Error('The school PIN was not accepted. Reload the page and type it again.'); }
     throw new Error(d.error);
@@ -2828,20 +2843,39 @@ async function remoteFetchCall(body){
 function hostedCall(body){
   if (!(window.google && window.google.script && window.google.script.run)) return remoteFetchCall(body);
   return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('The school server took too long to answer (timed out). Trying again shortly.')), callLimitMs(body && body.action));
     google.script.run
-      .withSuccessHandler(r => { try{ const d = JSON.parse(r); if (d && d.error) reject(new Error(d.error)); else resolve(d); }catch(e){ reject(e); } })
-      .withFailureHandler(e => reject(new Error((e && e.message) || String(e))))
+      .withSuccessHandler(r => { clearTimeout(timer); try{ window._lastBytes = String(r).length; const d = JSON.parse(r); if (d && d.error) reject(new Error(d.error)); else resolve(d); }catch(e){ reject(e); } })
+      .withFailureHandler(e => { clearTimeout(timer); reject(new Error((e && e.message) || String(e))); })
       .api(JSON.stringify(body));
   });
 }
+const SYNC_DIAG = [];
 async function syncFetch(action, extra){
+  const t0 = Date.now(); let ok = false, err = '', srv = null;
+  window._lastBytes = 0;
+  try{ const r = await syncFetchRaw(action, extra); ok = true; srv = r && r.ms; return r; }
+  catch(e){ err = (e && e.message) || String(e); throw e; }
+  finally{ SYNC_DIAG.push({ at: new Date().toISOString(), action, ms: Date.now() - t0, ok, err, srv, bytes: window._lastBytes || 0 }); if (SYNC_DIAG.length > 30) SYNC_DIAG.shift(); }
+}
+async function syncFetchRaw(action, extra){
   const s = DATA.sync;
   const body = Object.assign({ action, pin: s.pin }, extra || {});
   if (action === 'push' || action === 'pull') body.prio = syncPrio();
   if (HOSTED) return hostedCall(body);
-  const res = await fetch(s.url, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error('Network error: ' + res.status);
-  const data = await res.json();
+  const ac = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const timer = ac ? setTimeout(() => { try{ ac.abort(); }catch(e){} }, callLimitMs(action)) : null;
+  let res, text;
+  try{
+    res = await fetch(s.url, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(body), signal: ac ? ac.signal : undefined });
+    if (!res.ok) throw new Error('Network error: ' + res.status);
+    text = await res.text();
+  }catch(e){
+    if (e && e.name === 'AbortError') throw new Error('The school server took too long to answer (timed out). Trying again shortly.');
+    throw e;
+  }finally{ if (timer) clearTimeout(timer); }
+  window._lastBytes = text.length;
+  const data = JSON.parse(text);
   if (data.error) throw new Error(data.error);
   return data;
 }
@@ -2987,9 +3021,33 @@ function renderSyncPill(){
   el.title = syncLast.state === 'err' ? ('Tap for details. ' + syncLast.msg) : (DATA.sync.lastSyncTime ? 'Last synced ' + fmtDateTime(DATA.sync.lastSyncTime) + '. Tap to sync now.' : 'Tap to sync now.');
 }
 async function syncPillClick(){
+  if (syncInProgress && Date.now() - syncStartedAt > 20000){
+    if (confirm('This sync is taking a long time.\n\nPress OK to run a Sync check and see where the time goes.')){ await syncCheck(); return; }
+  }
   if (syncLast.state === 'err') alert('This device could not save to the school’s online storage.\n\nReason: ' + (syncLast.msg || 'unknown') + '\n\nPress OK and the app will try again now.');
   await performSync(false, true);
   renderSyncPill();
+}
+async function syncCheck(){
+  const out = [], t = async (label, fn) => { const t0 = Date.now(); try{ const r = await fn(); out.push('OK   ' + label + ': ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s'); return r; }catch(e){ out.push('FAIL ' + label + ': ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s — ' + ((e && e.message) || e)); return null; } };
+  const btn = document.getElementById('sync-check-out'); if (btn) btn.textContent = 'Checking… (can take up to a minute)';
+  out.push('App ' + APP_VERSION + ' · ' + new Date().toLocaleString());
+  out.push('Internet: ' + (navigator.onLine ? 'connected' : 'OFFLINE'));
+  const pg = await t('Reach the school server', () => syncFetch('ping'));
+  if (pg) out.push('     Server code (Code.gs) version: ' + (pg.codeVersion || 'OLD, no version shown: paste the newest Code.gs'));
+  await t('Ask if anything changed', () => syncFetch('version'));
+  const pl = await t('Download all records', () => syncFetch('pull', { acadSince: new Date().toISOString() }));
+  if (pl){
+    const last = SYNC_DIAG[SYNC_DIAG.length - 1] || {};
+    out.push('     Size: ' + ((last.bytes || 0) / 1048576).toFixed(2) + ' MB' + (last.srv != null ? ' · server work: ' + (last.srv / 1000).toFixed(1) + ' s' : ''));
+    const c = pl.collections || {}; out.push('     Rows: ' + Object.keys(c).map(k => k + ' ' + (c[k] || []).length).join(', ') + ' · marks units ' + ((pl.academic && pl.academic.ids) || []).length);
+  }
+  out.push(''); out.push('Last sync calls on this device:');
+  SYNC_DIAG.slice(-8).forEach(d => out.push('  ' + d.action + ' ' + (d.ms / 1000).toFixed(1) + ' s ' + (d.ok ? 'ok' : 'FAILED ' + d.err)));
+  const txt = out.join('\n');
+  if (btn) btn.textContent = txt;
+  try{ const cp = navigator.clipboard && navigator.clipboard.writeText(txt); if (cp && cp.catch) cp.catch(() => {}); }catch(e){}
+  alert(txt + '\n\n(The same text was copied. You can paste it to me.)');
 }
 
 /* ---- Term history ("Start new term" archives) travels as small pieces so no single sheet cell gets too big ---- */
@@ -3037,10 +3095,15 @@ function reconcileReceiptCounter(){
   return false;
 }
 
+let syncStartedAt = 0;
 async function performSync(silent, force){
   force = (force !== false);
-  if (!DATA.sync || !DATA.sync.enabled || syncInProgress) return;
-  syncInProgress = true;
+  if (!DATA.sync || !DATA.sync.enabled) return;
+  if (syncInProgress){
+    if (Date.now() - syncStartedAt > 180000){ syncInProgress = false; setSyncState('err', 'The last sync got stuck and was stopped. Trying again now.'); }   // never stay on "Syncing" for ever
+    else return;
+  }
+  syncInProgress = true; syncStartedAt = Date.now();
   try{
     if (force || DATA.sync.dirty) setSyncState('busy');
     DATA.sync.lastKnownServerIds = DATA.sync.lastKnownServerIds || {};
@@ -14882,7 +14945,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.19-h';
+const APP_VERSION = '2026.12.19-i';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
