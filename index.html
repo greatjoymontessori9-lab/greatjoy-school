@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.19-i';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.20-b';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -3057,8 +3057,8 @@ function termsToParts(){
   (DATA.terms || []).forEach(t => {
     const pays = t.payments || [], bals = t.studentBalances || [];
     const np = Math.max(1, Math.ceil(pays.length / TERM_PART_SIZE)), nb = Math.max(1, Math.ceil(bals.length / TERM_PART_SIZE));
-    const upd = t.closedDate || '1970-01-01T00:00:00.000Z';
-    out.push({ id: t.id+'¦h', termId: t.id, kind: 'head', label: t.label, closedDate: t.closedDate, feeSchedule: t.feeSchedule || [], np, nb, updatedAt: upd });
+    const upd = t.editedAt || t.closedDate || '1970-01-01T00:00:00.000Z';
+    out.push({ id: t.id+'¦h', termId: t.id, kind: 'head', label: t.label, closedDate: t.closedDate, feeSchedule: t.feeSchedule || [], np, nb, updatedAt: upd, editedAt: t.editedAt || null, editLog: (t.editLog || []).slice(-40) });
     for (let k = 0; k < np; k++) out.push({ id: t.id+'¦p'+k, termId: t.id, kind: 'pay', k, payments: pays.slice(k*TERM_PART_SIZE, (k+1)*TERM_PART_SIZE), updatedAt: upd });
     for (let k = 0; k < nb; k++) out.push({ id: t.id+'¦b'+k, termId: t.id, kind: 'bal', k, balances: bals.slice(k*TERM_PART_SIZE, (k+1)*TERM_PART_SIZE), updatedAt: upd });
   });
@@ -3077,7 +3077,7 @@ function partsToTerms(parts){
     const bb = ps.filter(p => p.kind === 'bal').sort((a,b) => a.k - b.k);
     const whole = head && pp.length === head.np && bb.length === head.nb && pp.every((p,i) => p.k === i) && bb.every((p,i) => p.k === i);
     if (whole){
-      result.push({ id, label: head.label, closedDate: head.closedDate, feeSchedule: head.feeSchedule || [],
+      result.push({ id, label: head.label, closedDate: head.closedDate, feeSchedule: head.feeSchedule || [], editedAt: head.editedAt || null, editLog: head.editLog || [],
                     payments: [].concat(...pp.map(p => p.payments || [])), studentBalances: [].concat(...bb.map(p => p.balances || [])) });
     } else if (local[id]) result.push(local[id]);   // pieces still arriving: keep what this device already has
   });
@@ -8672,6 +8672,11 @@ function rcpSetPaper(v){ try{ localStorage.setItem('gj_rcp_w', v === '80' ? '80'
 function otherReg(){ if (!DATA.registries.other) DATA.registries.other = { payments: [] }; return DATA.registries.other; }
 const OP_KINDS = { uniform: 'Uniform', classes: 'Classes fee', other: 'Other payment' };
 function rcpFind(kind, id){
+  if (kind === 'termpay'){
+    const [tid, pid] = String(id).split('|'), t = (DATA.terms || []).find(x => x.id === tid);
+    const p = t && (t.payments || []).find(x => x.id === pid);
+    return p ? Object.assign({}, p, { _term: t }) : null;
+  }
   const arr = kind === 'tuition' ? DATA.payments : kind === 'admission' ? DATA.registries.admission.payments : kind === 'feeding' ? DATA.registries.feeding.payments : otherReg().payments;
   return (arr || []).find(p => p.id === id) || null;
 }
@@ -8707,6 +8712,16 @@ function rcpHtml(kind, p, dup, width){
       body += row('Fees this term:', rcpMoney(st.fee));
       if (st.carry) body += row('Brought forward:', rcpMoney(st.carry));
       body += row('Total paid to date:', rcpMoney(paid)) + row('Balance owing:', rcpMoney(Math.max(0, st.totalOwed - paid)), true);
+    }
+  } else if (kind === 'termpay'){
+    const t = p._term, b = (t.studentBalances || []).find(x => x.studentId === p.studentId);
+    const key = x => String(x.timestamp || x.date || ''), k = key(p);
+    const paid = (t.payments || []).filter(x => x.studentId === p.studentId && key(x) <= k).reduce((a, x) => a + (+x.amount || 0), 0);
+    title = 'SCHOOL FEES — ' + String(t.label || '').toUpperCase();
+    if (b && b.fee != null){
+      body += row('Fees for the term:', rcpMoney(b.fee));
+      if (b.carryForwardIn) body += row('Brought forward:', rcpMoney(b.carryForwardIn));
+      body += row('Total paid to date:', rcpMoney(paid)) + row('Balance owing:', rcpMoney(Math.max(0, (b.fee || 0) + (b.carryForwardIn || 0) - paid)), true);
     }
   } else if (kind === 'admission'){
     title = 'ADMISSION FEE';
@@ -14945,7 +14960,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.19-i';
+const APP_VERSION = '2026.12.20-b';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
@@ -15239,7 +15254,7 @@ function renderTermHistory(){
     const totalOutstanding = t.studentBalances.reduce((s,b)=> s + (b.balance>0?b.balance:0), 0);
     return `<tr><td>${escapeHtml(t.label)}</td><td>${fmtDate(t.closedDate)}</td>
       <td class="num-cell">${fmtMoney(totalCollected)}</td><td class="num-cell">${fmtMoney(totalOutstanding)}</td>
-      <td style="white-space:nowrap;"><button class="btn btn-sm" onclick="viewTermDetail('${t.id}')">View</button> ${session && session.role === 'admin' ? `<button class="btn btn-sm btn-danger" onclick="deleteTermAsk('${t.id}')">Delete</button>` : ''}</td></tr>`;
+      <td style="white-space:nowrap;"><button class="btn btn-sm" onclick="viewTermDetail('${t.id}')">${session && session.role === 'admin' ? 'View / Edit' : 'View'}</button> ${session && session.role === 'admin' ? `<button class="btn btn-sm btn-danger" onclick="deleteTermAsk('${t.id}')">Delete</button>` : ''}</td></tr>`;
   }).join('');
   wrap.innerHTML = `<table><thead><tr><th>Term</th><th>Closed</th><th>Collected</th><th>Left Owing</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
 }
@@ -15281,19 +15296,136 @@ function deleteTermDo(termId){
 function viewTermDetail(termId){
   const t = DATA.terms.find(x=>x.id===termId);
   if (!t) return;
+  const adm = !!(session && session.role === 'admin');
   const balRows = [...t.studentBalances].sort((a,b)=>a.name.localeCompare(b.name)).map(b => {
     const status = b.balance==null ? '—' : (b.balance>0?'Still Owing':(b.balance===0?'Paid in Full':'Overpaid by '+fmtMoney(Math.abs(b.balance))));
     return `<tr><td>${escapeHtml(b.name)}</td><td>${escapeHtml(b.class)}</td><td class="num-cell">${fmtMoney(b.fee)}</td><td class="num-cell">${fmtMoney(b.carryForwardIn)}</td><td class="num-cell">${fmtMoney(b.paid)}</td><td class="num-cell">${b.balance!=null?fmtMoney(b.balance):'—'}</td><td>${status}</td></tr>`;
   }).join('');
   const payRows = [...t.payments].sort((a,b)=>(b.timestamp||'').localeCompare(a.timestamp||'')).map(p => {
     const s = t.studentBalances.find(b=>b.studentId===p.studentId);
-    return `<tr><td>${p.receiptNo||''}</td><td>${s?escapeHtml(s.name):'(unknown)'}</td><td class="num-cell">${fmtMoney(p.amount)}</td><td>${fmtDate(p.date)}</td></tr>`;
+    return `<tr><td>${escapeHtml(p.receiptNo||'')}${p.lateEntry?' <span class="hint">(added later)</span>':''}</td><td>${s?escapeHtml(s.name):'(unknown)'}</td><td class="num-cell">${fmtMoney(p.amount)}</td><td>${fmtDate(p.date)}</td>${!adm?`<td><button class="btn btn-sm" onclick="rcpOpen('termpay','${t.id}|${p.id}',true)">Print</button></td>`:''}${adm?`<td style="white-space:nowrap;"><button class="btn btn-sm" onclick="rcpOpen('termpay','${t.id}|${p.id}',true)">Print</button> <button class="btn btn-sm" onclick="termEditOpen('${t.id}','${p.id}')">Edit</button> <button class="btn btn-sm btn-danger" onclick="termPayDelete('${t.id}','${p.id}')">Delete</button></td>`:''}</tr>`;
   }).join('');
+  const log = (t.editLog || []).slice(-8).reverse().map(l => `<li>${escapeHtml(fmtDate(l.at))} — ${escapeHtml(l.text)}${l.by?' ('+escapeHtml(l.by)+')':''}</li>`).join('');
   document.getElementById('term-history-detail').innerHTML = `
     <h3 style="margin-top:20px;">${escapeHtml(t.label)} — closing balances</h3>
+    ${adm ? `<div class="hint" style="margin:4px 0 8px;">Admin: you can fix this closed term while the live term keeps running. A change here updates the pupil's balance in every later term and the opening balance of the live term.</div>` : ''}
     <div style="max-height:300px;overflow:auto;"><table><thead><tr><th>Name</th><th>Class</th><th>Fee</th><th>Carried In</th><th>Paid</th><th>Balance</th><th>Status</th></tr></thead><tbody>${balRows}</tbody></table></div>
     <h3 style="margin-top:20px;">${escapeHtml(t.label)} — payments made</h3>
-    <div style="max-height:300px;overflow:auto;"><table><thead><tr><th>Receipt</th><th>Student</th><th>Amount</th><th>Date</th></tr></thead><tbody>${payRows}</tbody></table></div>`;
+    ${adm ? `<div style="margin:4px 0 8px;"><button class="btn btn-sm btn-primary" onclick="termEditOpen('${t.id}','')">+ Add a payment to this term</button></div>` : ''}
+    <div style="max-height:300px;overflow:auto;"><table><thead><tr><th>Receipt</th><th>Student</th><th>Amount</th><th>Date</th><th></th></tr></thead><tbody>${payRows}</tbody></table></div>
+    ${log ? `<h4 style="margin:14px 0 4px;">Changes made to this term</h4><ul class="hint" style="margin:0;padding-left:18px;">${log}</ul>` : ''}`;
+}
+/* ---- Admin: edit a closed term while the live term keeps running ---- */
+function _r2(n){ return Math.round(n*100)/100; }
+function termChainInfo(t, studentId){
+  const b = (t.studentBalances || []).find(x => x.studentId === studentId);
+  const idx = DATA.terms.findIndex(x => x.id === t.id);
+  const later = DATA.terms.slice(idx + 1);
+  let last = b ? b.balance : null;
+  later.forEach(t2 => { const lb = (t2.studentBalances || []).find(x => x.studentId === studentId); if (lb) last = lb.balance; });
+  const st = DATA.students.find(x => x.id === studentId);
+  return { b, later, st, liveAffected: !!(b && b.balance != null && last != null && st) };
+}
+function termEditOpen(termId, payId){
+  if (!session || session.role !== 'admin'){ toast('Only the admin can edit a saved term.'); return; }
+  const t = (DATA.terms || []).find(x => x.id === termId); if (!t) return;
+  const p = payId ? (t.payments || []).find(x => x.id === payId) : null;
+  if (payId && !p) return;
+  let ov = document.getElementById('te-ov'); if (ov) ov.remove();
+  ov = document.createElement('div'); ov.id = 'te-ov';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:14px;';
+  const opts = [...t.studentBalances].sort((a,b)=>a.name.localeCompare(b.name)).map(b => `<option value="${b.studentId}" ${p && p.studentId===b.studentId?'selected':''}>${escapeHtml(b.name)} — ${escapeHtml(b.class)}</option>`).join('');
+  ov.innerHTML = '<div style="background:var(--paper,#fff);border-radius:16px;max-width:460px;width:100%;padding:18px 20px;box-shadow:0 20px 60px rgba(0,0,0,.35);max-height:92vh;overflow:auto;">'
+    + '<h3 style="margin:0 0 4px;">' + (p ? 'Edit payment' : 'Add a payment') + ' in ' + escapeHtml(t.label) + '</h3>'
+    + '<p class="hint" style="margin:0 0 10px;">This is a closed term. The live term is not touched, except its opening balance for this pupil.</p>'
+    + '<label>Pupil</label><select id="te-stu" ' + (p ? 'disabled' : '') + ' onchange="termEditPreview(\'' + t.id + '\',\'' + (p ? p.id : '') + '\')" style="width:100%;margin-bottom:8px;"><option value="">Select pupil…</option>' + opts + '</select>'
+    + '<label>Amount (GH₵)</label><input id="te-amt" type="number" step="0.01" min="0" value="' + (p ? p.amount : '') + '" oninput="termEditPreview(\'' + t.id + '\',\'' + (p ? p.id : '') + '\')" style="width:100%;margin-bottom:8px;">'
+    + '<label>Date paid</label><input id="te-date" type="date" value="' + (p ? (p.date || '') : (t.closedDate || '').slice(0,10)) + '" style="width:100%;margin-bottom:8px;">'
+    + '<label>Receipt no. <span class="hint">(leave blank for the next number)</span></label><input id="te-rcp" value="' + (p ? escapeHtml(p.receiptNo || '') : '') + '" style="width:100%;margin-bottom:8px;">'
+    + '<div id="te-prev" class="hint" style="background:#f3f6fb;border-radius:10px;padding:8px 10px;margin:6px 0 10px;">Choose a pupil and amount to see what will change.</div>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end;"><button class="btn" onclick="document.getElementById(\'te-ov\').remove()">Cancel</button><button class="btn btn-primary" onclick="termEditSave(\'' + t.id + '\',\'' + (p ? p.id : '') + '\')">Save change</button></div></div>';
+  document.body.appendChild(ov);
+  termEditPreview(termId, payId || '');
+}
+function termEditPreview(termId, payId){
+  const t = (DATA.terms || []).find(x => x.id === termId); if (!t) return;
+  const out = document.getElementById('te-prev'); if (!out) return;
+  const p = payId ? (t.payments || []).find(x => x.id === payId) : null;
+  const sid = p ? p.studentId : document.getElementById('te-stu').value;
+  const amt = parseFloat(document.getElementById('te-amt').value);
+  if (!sid || isNaN(amt)){ out.textContent = 'Choose a pupil and amount to see what will change.'; return; }
+  const ci = termChainInfo(t, sid); if (!ci.b) return;
+  const delta = _r2(amt - (p ? p.amount : 0));
+  const money = v => v == null ? '—' : 'GH₵ ' + fmtMoney(v);
+  let h = '<b>' + escapeHtml(ci.b.name) + '</b><br>Balance at the end of ' + escapeHtml(t.label) + ': ' + money(ci.b.balance) + ' → <b>' + money(ci.b.balance == null ? null : _r2(ci.b.balance - delta)) + '</b>';
+  if (ci.later.some(t2 => (t2.studentBalances || []).some(x => x.studentId === sid && x.balance != null))) h += '<br>The same change is carried into the later saved term(s).';
+  if (ci.liveAffected){ const c = ci.st.carryForward || 0; h += '<br>Opening balance of the live term: ' + money(c) + ' → <b>' + money(_r2(c - delta)) + '</b>'; }
+  out.innerHTML = h;
+}
+function termApplyPayChange(termId, studentId, mutate, note){
+  const t = (DATA.terms || []).find(x => x.id === termId); if (!t) return false;
+  const ci = termChainInfo(t, studentId); const b = ci.b; if (!b) return false;
+  const oldIds = termsToParts().filter(p => p.termId === t.id).map(p => p.id);
+  const oldPaid = b.paid || 0;
+  t.payments = t.payments || []; mutate(t.payments);
+  const newPaid = _r2(t.payments.filter(p => p.studentId === studentId).reduce((a,p) => a + p.amount, 0));
+  const delta = _r2(newPaid - oldPaid);
+  const now = new Date().toISOString(), who = payerName() || 'admin';
+  b.paid = newPaid; if (b.balance != null) b.balance = _r2(b.balance - delta);
+  if (delta !== 0){
+    ci.later.forEach(t2 => {
+      const lb = (t2.studentBalances || []).find(x => x.studentId === studentId); if (!lb) return;
+      lb.carryForwardIn = _r2((lb.carryForwardIn || 0) - delta);
+      if (lb.balance != null) lb.balance = _r2(lb.balance - delta);
+      t2.editedAt = now;
+    });
+    if (ci.liveAffected){ ci.st.carryForward = _r2((ci.st.carryForward || 0) - delta); ci.st.updatedAt = now; }
+  }
+  t.editedAt = now; t.editLog = (t.editLog || []).concat([{ at: now, by: who, text: note + ' — ' + b.name }]).slice(-60);
+  const newIds = new Set(termsToParts().map(p => p.id));
+  oldIds.forEach(id => { if (!newIds.has(id)) queueTombstone('TermParts', id); });
+  DATA.sync.tombstones = (DATA.sync.tombstones || []).filter(x => !(x.collection === 'TermParts' && newIds.has(x.id)));
+  reconcileReceiptCounter();
+  saveData();
+  return true;
+}
+function termEditSave(termId, payId){
+  if (!session || session.role !== 'admin') return;
+  const t = (DATA.terms || []).find(x => x.id === termId); if (!t) return;
+  const p = payId ? (t.payments || []).find(x => x.id === payId) : null;
+  const sid = p ? p.studentId : document.getElementById('te-stu').value;
+  const amount = _r2(parseFloat(document.getElementById('te-amt').value));
+  const date = document.getElementById('te-date').value;
+  let rcp = document.getElementById('te-rcp').value.trim();
+  if (!sid){ toast('Choose a pupil.'); return; }
+  if (!(amount > 0)){ toast('Enter an amount greater than zero.'); return; }
+  if (!date){ toast('Enter the date paid.'); return; }
+  let ok, newId = null;
+  if (p){
+    const old = p.amount;
+    ok = termApplyPayChange(termId, sid, arr => { const q = arr.find(x => x.id === payId); q.amount = amount; q.date = date; q.receiptNo = rcp || q.receiptNo; q.editedAt = new Date().toISOString(); },
+      'Payment ' + (p.receiptNo || '') + ' changed from GH₵ ' + fmtMoney(old) + ' to GH₵ ' + fmtMoney(amount));
+  } else {
+    if (!rcp){ rcp = String(DATA.nextReceiptNo).padStart(6,'0'); DATA.nextReceiptNo++; }
+    ok = termApplyPayChange(termId, sid, arr => { newId = uid(); arr.push({ id: newId, studentId: sid, amount, date, receiptNo: rcp, recordedBy: 'admin', byName: payerName(), timestamp: new Date().toISOString(), lateEntry: true }); },
+      'Payment of GH₵ ' + fmtMoney(amount) + ' added (receipt ' + rcp + ')');
+  }
+  if (!ok){ toast('Could not save that change.'); return; }
+  document.getElementById('te-ov').remove();
+  toast('Saved. The balances have been updated.');
+  viewTermDetail(termId); renderTermHistory();
+  if (newId) rcpOpen('termpay', termId + '|' + newId, false);   // print the receipt for a payment just added
+}
+function termPayDelete(termId, payId){
+  if (!session || session.role !== 'admin') return;
+  const t = (DATA.terms || []).find(x => x.id === termId); if (!t) return;
+  const p = (t.payments || []).find(x => x.id === payId); if (!p) return;
+  const b = t.studentBalances.find(x => x.studentId === p.studentId);
+  if (!confirm('Delete receipt ' + (p.receiptNo || '') + ' of GH₵ ' + fmtMoney(p.amount) + (b ? ' for ' + b.name : '') + ' from ' + t.label + '?\n\nTheir balance will go up by that amount in this term, in later terms and in the live term.')) return;
+  termApplyPayChange(termId, p.studentId, arr => { const i = arr.findIndex(x => x.id === payId); if (i >= 0) arr.splice(i, 1); },
+    'Payment ' + (p.receiptNo || '') + ' of GH₵ ' + fmtMoney(p.amount) + ' deleted');
+  toast('Deleted. The balances have been updated.');
+  viewTermDetail(termId); renderTermHistory();
 }
 function saveSchoolName(){
   const name = document.getElementById('settings-school').value.trim();
