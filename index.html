@@ -6,7 +6,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><script>/*gj-early-update*/(function(){try{ if(window.parent&&window.parent!==window){var fw=function(m){try{window.parent.postMessage({gjerr:String(m).slice(0,240)},'*');}catch(e){}};window.addEventListener('error',function(e){fw((e.message||'error')+' (line '+(e.lineno||'?')+')');});window.addEventListener('unhandledrejection',function(e){fw('promise: '+((e.reason&&e.reason.message)||e.reason));});} }catch(e){}
 try{
-var B='2026.12.23-e';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
+var B='2026.12.25-a';if(/noupdate/.test(location.search)){localStorage.removeItem('gj_upd_ver');return;}var V=localStorage.getItem('gj_upd_ver');if(!V)return;
 var p=function(v){var m=/(\d+)\.(\d+)\.(\d+)-([a-z0-9]+)/i.exec(String(v||''));return m?[+m[1],+m[2],+m[3],m[4].toLowerCase()]:null;};
 var x=p(V),y=p(B);if(!x||!y)return;var newer=false;for(var i=0;i<3;i++){if(x[i]!==y[i]){newer=x[i]>y[i];break;}if(i===2)newer=x[3]>y[3];}
 if(!newer||sessionStorage.getItem('gj_upd_applied')===V||localStorage.getItem('gj_upd_bad')===V)return;
@@ -2195,6 +2195,7 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
             <div class="field"><label for="nt-reopen">Re-opening date</label><input type="date" id="nt-reopen"></div>
             <div class="field"><label for="nt-out">Attendance out of</label><input type="number" id="nt-out" min="0" placeholder="days (optional)"></div>
           </div>
+          <label class="hint" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0;"><input type="checkbox" id="nt-fees" checked style="margin-top:3px;"><span>Close the fees: save every payment under the label above and carry each balance forward. <b>Untick this if the fees were already closed</b> and you only want to reset scores and attendance.</span></label>
           <label class="hint" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0;"><input type="checkbox" id="nt-scores" checked style="margin-top:3px;"><span>Save this term's scores and remarks in each class's history, and start the new term with empty score sheets</span></label>
           <label class="hint" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0;"><input type="checkbox" id="nt-att" checked style="margin-top:3px;"><span>Start a fresh attendance register from "Term began" (the old days are kept)</span></label>
           <label class="hint" id="nt-inc-row" style="display:none;gap:8px;align-items:flex-start;margin:8px 0;"><input type="checkbox" id="nt-inc" checked style="margin-top:3px;"><span id="nt-inc-text"></span></label>
@@ -2206,6 +2207,11 @@ f=document.createElement('iframe');f.setAttribute('allow','microphone; camera; c
           <p class="hint">Look back at any term you've closed — its payment log and each student's balance at the time.</p>
           <div id="term-history-list"></div>
           <div id="term-history-detail"></div>
+          <div id="ob-box" style="margin-top:14px;display:none;">
+            <p class="hint" style="margin:0 0 6px;"><b>Balances brought forward.</b> After a close, each pupil's opening balance should equal their closing balance in the last saved term. This checks that, shows any that differ, and lets you fix them.</p>
+            <button class="btn btn-sm" onclick="obOpen()">Check opening balances</button>
+            <div id="ob-wrap"></div>
+          </div>
         </div>
         <div class="panel">
           <h3>Promotion Path</h3>
@@ -15189,7 +15195,7 @@ function ctAssign(level, cls, tid){
 }
 
 /* ===== GJ-STUDENT admin: PINs and parent updates ===== */
-const APP_VERSION = '2026.12.23-e';
+const APP_VERSION = '2026.12.25-a';
 let SA_ACCESS = {}, SA_FRESH = {}, SA_NEW = {}, SA_HIDE = false;
 function studentUrl(){ try{ return localStorage.getItem('gj_student_url') || ''; }catch(e){ return ''; } }
 function saveStudentUrl(){ try{ localStorage.setItem('gj_student_url', document.getElementById('sa-url').value.trim()); }catch(e){} }
@@ -15475,10 +15481,11 @@ function startNewTerm(){
   const g = id => document.getElementById(id);
   const label = g('term-close-label').value.trim();
   const fb = g('term-close-feedback');
-  const doScores = !!g('nt-scores').checked, doAtt = !!g('nt-att').checked, doInc = !!g('nt-inc').checked && ntIncList().length > 0;
+  const doFees = !!g('nt-fees').checked, doScores = !!g('nt-scores').checked, doAtt = !!g('nt-att').checked, doInc = !!g('nt-inc').checked && ntIncList().length > 0;
   const newTerm = g('nt-term').value.trim(), newYear = g('nt-year').value.trim();
   const tStart = g('nt-start').value, tVac = g('nt-vac').value, tReopen = g('nt-reopen').value, tOut = g('nt-out').value.trim();
-  if (!label){ fb.textContent = 'Enter a label for the term you are closing, e.g. "Term 1 2026".'; return; }
+  if (!doFees && !doScores && !doAtt && !(!!g('nt-inc').checked && ntIncList().length)){ fb.textContent = 'Nothing is ticked, so there is nothing to do.'; return; }
+  if (doFees && !label){ fb.textContent = 'Enter a label for the term you are closing, e.g. "Term 1 2026".'; return; }
   if ((doScores || doAtt) && !newTerm){ fb.textContent = 'Enter the new term (for example "Term 2") so the new score sheets and register are labelled.'; return; }
   if (doAtt && !tStart){ fb.textContent = 'Enter the date the new term began, so the attendance register knows where to start.'; return; }
   if (tStart && tVac && tVac < tStart){ fb.textContent = 'The vacation date is before the date the term began. Please check the dates.'; return; }
@@ -15488,13 +15495,19 @@ function startNewTerm(){
   const withWork = Object.keys(classes).filter(k => (classes[k].students || []).some(hasWork));
   const pupilsWork = withWork.reduce((n, k) => n + classes[k].students.filter(hasWork).length, 0);
   const incList = doInc ? ntIncList() : [];
-  const lines = ['• Fees: payments are saved as "' + label + '" and each balance is carried forward. The new term\'s fee is added to it automatically.'];
+  const lastT = DATA.terms[DATA.terms.length - 1];
+  if (doFees && lastT && !(DATA.payments || []).length && (Date.now() - new Date(lastT.closedDate).getTime()) < 45 * 86400000){
+    if (!confirm('CAREFUL: you already closed "' + lastT.label + '" on ' + fmtDate(lastT.closedDate) + ' and no payment has been recorded since.\n\nClosing the fees again would carry the new term\'s fees forward as if they were unpaid arrears, so every pupil would be charged twice.\n\nIf you only want to reset scores and attendance, press Cancel and untick "Close the fees".\n\nPress OK only if you really mean to close a second term.')) return;
+  }
+  const lines = [];
+  if (doFees) lines.push('• Fees: payments are saved as "' + label + '" and each balance is carried forward. The new term\'s fee is added to it automatically.');
   if (doScores) lines.push('• Scores and remarks: ' + (withWork.length ? pupilsWork + ' pupil(s) in ' + withWork.length + ' class(es) are saved to class history, then cleared.' : 'none entered yet, so nothing to clear.'));
   if (doAtt) lines.push('• Attendance: a fresh register for ' + newTerm + (newYear ? ' ' + newYear : '') + ' starting ' + tStart + '. Old days are kept.');
   if (incList.length) lines.push('• Fee Schedule: ' + incList.map(x => x.row.class + ' ' + fmtMoney(x.from) + ' → ' + fmtMoney(x.to)).join(', ') + '.');
-  if (!confirm('Close "' + label + '" and start the new term?\n\n' + lines.join('\n') + '\n\nA backup file will download first. This cannot be undone from within the app (the backup can restore it). Continue?')) return;
+  if (!confirm((doFees ? 'Close "' + label + '" and start the new term?' : 'Set up the new term?') + '\n\n' + lines.join('\n') + '\n\nA backup file will download first. This cannot be undone from within the app (the backup can restore it). Continue?')) return;
   try{ exportBackup(); }catch(e){}
   const nowIso = new Date().toISOString();
+  if (doFees){
   const snapshot = {
     id: uid(),
     label,
@@ -15514,6 +15527,7 @@ function startNewTerm(){
   });
   DATA.payments.forEach(p => queueTombstone('Payments', p.id));
   DATA.payments = [];
+  }
   // scores & remarks: save to each class's history, then start empty
   let clearedClasses = 0, clearedPupils = 0;
   const set = DATA.academic.settings = DATA.academic.settings || {};
@@ -15522,7 +15536,7 @@ function startNewTerm(){
     withWork.forEach(k => {
       const c = classes[k];
       c.termHistory = c.termHistory || [];
-      c.termHistory.push({ id: uid(), term: (c.termLabel && c.termLabel.term) || closedTerm, year: (c.termLabel && c.termLabel.year) || closedYear, archivedAt: nowIso, subjects: JSON.parse(JSON.stringify(c.subjects || [])), students: JSON.parse(JSON.stringify(c.students || [])), note: 'Term closed: ' + label });
+      c.termHistory.push({ id: uid(), term: (c.termLabel && c.termLabel.term) || closedTerm, year: (c.termLabel && c.termLabel.year) || closedYear, archivedAt: nowIso, subjects: JSON.parse(JSON.stringify(c.subjects || [])), students: JSON.parse(JSON.stringify(c.students || [])), note: 'Term closed: ' + (label || closedTerm) });
       (c.students || []).forEach(e => {
         if (hasWork(e)) clearedPupils++;
         e.scores = {}; e.mockScores = {};
@@ -15553,17 +15567,75 @@ function startNewTerm(){
   if (doScores) bits.push(clearedClasses ? clearedPupils + ' pupil(s) in ' + clearedClasses + ' class(es) saved to history and cleared' : 'score sheets ready for the new term');
   if (doAtt) bits.push('fresh attendance register from ' + tStart);
   if (raised) bits.push(raised + ' class fee(s) raised in the Fee Schedule');
-  fb.innerHTML = `<strong style="color:var(--green);">${escapeHtml(label)} archived.</strong> Balances carried forward — students who still owed money now start the new term with that same balance, plus the new term's fee.` + (bits.length ? '<br>' + escapeHtml(bits.join('; ')) + '.' : '');
+  fb.innerHTML = (doFees ? `<strong style="color:var(--green);">${escapeHtml(label)} archived.</strong> Balances carried forward — students who still owed money now start the new term with that same balance, plus the new term's fee.` : '<strong style="color:var(--green);">Done.</strong> Fees were left as they are.') + (bits.length ? '<br>' + escapeHtml(bits.join('; ')) + '.' : '');
   toast('New term started.');
-  g('term-close-label').value = ''; ['nt-term','nt-year','nt-start','nt-vac','nt-reopen','nt-out'].forEach(id => { g(id).value = ''; });
+  g('term-close-label').value = ''; g('nt-fees').checked = true; ['nt-term','nt-year','nt-start','nt-vac','nt-reopen','nt-out'].forEach(id => { g(id).value = ''; });
   try{ loadAcSettingsForm(); }catch(e){}
   try{ renderFees(); }catch(e){}
   renderTermHistory();
   g('term-history-detail').innerHTML = '';
   try{ ntPrefill(); }catch(e){}
 }
+/* ---- Balances brought forward: compare every pupil's opening balance with the last saved term's closing balance ---- */
+let OB_ALL = false;
+function obRows(){
+  const last = (DATA.terms || [])[DATA.terms.length - 1]; if (!last) return null;
+  const bm = {}; (last.studentBalances || []).forEach(b => { bm[b.studentId] = b; });
+  const rows = (DATA.students || []).map(s => {
+    const b = bm[s.id], cur = Number(s.carryForward) || 0, st = studentStats(s);
+    const exp = b && b.balance != null ? Math.round(Number(b.balance) * 100) / 100 : null;
+    return { s, cur, exp, isNew: !b, owing: st.feeKnown ? st.balance : null, diff: exp != null ? Math.round((cur - exp) * 100) / 100 : 0 };
+  });
+  return { last, rows };
+}
+function obOpen(){
+  const wrap = document.getElementById('ob-wrap'); if (!wrap) return;
+  if (!session || session.role !== 'admin'){ wrap.innerHTML = '<div class="hint">Only the admin can do this.</div>'; return; }
+  const d = obRows();
+  if (!d){ wrap.innerHTML = '<div class="hint" style="margin-top:8px;">No term has been closed yet, so every opening balance is as entered.</div>'; return; }
+  const bad = d.rows.filter(r => r.exp != null && Math.abs(r.diff) > 0.004);
+  const shown = (OB_ALL ? d.rows : bad).slice().sort((a, b) => (a.s.class || '').localeCompare(b.s.class || '') || (a.s.name || '').localeCompare(b.s.name || ''));
+  const sumCur = bad.reduce((n, r) => n + r.cur, 0), sumExp = bad.reduce((n, r) => n + r.exp, 0);
+  let h = '<div style="margin:10px 0;padding:10px 12px;border-radius:12px;background:' + (bad.length ? '#fff4e5' : '#eefaf1') + ';font-size:14px;line-height:1.6;">'
+    + 'Compared with <b>' + escapeHtml(d.last.label) + '</b> (closed ' + fmtDate(d.last.closedDate) + '): '
+    + (bad.length ? '<b>' + bad.length + ' pupil' + (bad.length === 1 ? '' : 's') + ' differ.</b> Their brought-forward balances add up to <b>' + fmtMoney(sumCur) + '</b> but the last close says <b>' + fmtMoney(sumExp) + '</b>.' : '<b>every pupil matches.</b> Nothing to fix.') + '</div>';
+  if (shown.length){
+    h += '<div style="overflow:auto;"><table><thead><tr><th>Pupil</th><th>Class</th><th>Last close says</th><th>Brought forward now</th><th>Owing now</th></tr></thead><tbody>'
+      + shown.map(r => '<tr><td>' + escapeHtml(r.s.name) + (r.s.status && r.s.status !== 'active' ? ' <span class="hint">(' + escapeHtml(r.s.status) + ')</span>' : '') + '</td><td>' + escapeHtml(r.s.class || '') + '</td><td class="num-cell">' + (r.exp == null ? '<span class="hint">new since the close</span>' : fmtMoney(r.exp)) + '</td>'
+        + '<td><input type="number" step="0.01" data-ob="' + r.s.id + '" value="' + r.cur + '" style="width:120px;' + (r.exp != null && Math.abs(r.diff) > 0.004 ? 'border-color:#d97706;background:#fffbeb;' : '') + '"></td>'
+        + '<td class="num-cell">' + (r.owing == null ? '—' : fmtMoney(r.owing)) + '</td></tr>').join('') + '</tbody></table></div>';
+  }
+  h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">'
+    + (bad.length ? '<button class="btn btn-gold" onclick="obFixAll()">Set these ' + bad.length + ' to what the last close says</button>' : '')
+    + (shown.length ? '<button class="btn" onclick="obSaveEdits()">Save the figures I typed</button>' : '')
+    + '<button class="btn btn-sm" onclick="OB_ALL=!OB_ALL;obOpen()">' + (OB_ALL ? 'Show only the ones that differ' : 'Show every pupil') + '</button></div>'
+    + '<div id="ob-msg" class="hint" style="margin-top:8px;"></div>';
+  wrap.innerHTML = h;
+}
+function obApply(pairs, what){
+  const now = new Date().toISOString(); let n = 0, before = 0, after = 0;
+  pairs.forEach(([id, v]) => { const s = DATA.students.find(x => x.id === id); if (!s) return; const old = Number(s.carryForward) || 0; if (Math.abs(old - v) < 0.004) return; before += old; after += v; s.carryForward = v; s.updatedAt = now; n++; });
+  if (!n){ toast('Nothing to change.'); return; }
+  saveData(); toast(what + ': ' + n + ' pupil' + (n === 1 ? '' : 's') + ' updated.');
+  try{ renderStudents(); }catch(e){} try{ renderFees(); }catch(e){}
+  obOpen(); const m = document.getElementById('ob-msg'); if (m) m.innerHTML = '<b style="color:var(--green);">Done.</b> ' + n + ' brought-forward balance' + (n === 1 ? '' : 's') + ' changed (total ' + fmtMoney(before) + ' → ' + fmtMoney(after) + ').';
+}
+function obFixAll(){
+  const d = obRows(); if (!d) return;
+  const bad = d.rows.filter(r => r.exp != null && Math.abs(r.diff) > 0.004); if (!bad.length) return;
+  if (!confirm('Set ' + bad.length + ' pupil(s) so their brought-forward balance equals their closing balance in "' + d.last.label + '"?\n\nTotal ' + fmtMoney(bad.reduce((n, r) => n + r.cur, 0)) + ' → ' + fmtMoney(bad.reduce((n, r) => n + r.exp, 0)) + '.\nA backup file downloads first.')) return;
+  try{ exportBackup(); }catch(e){}
+  obApply(bad.map(r => [r.s.id, r.exp]), 'Matched to the last close');
+}
+function obSaveEdits(){
+  const pairs = []; document.querySelectorAll('#ob-wrap input[data-ob]').forEach(i => { const v = parseFloat(i.value); if (!isNaN(v)) pairs.push([i.getAttribute('data-ob'), Math.round(v * 100) / 100]); });
+  if (!confirm('Save the brought-forward figures you typed? A backup file downloads first.')) return;
+  try{ exportBackup(); }catch(e){}
+  obApply(pairs, 'Saved');
+}
 function renderTermHistory(){
   const wrap = document.getElementById('term-history-list');
+  const obb = document.getElementById('ob-box'); if (obb) obb.style.display = (session && session.role === 'admin' && DATA.terms && DATA.terms.length) ? 'block' : 'none';
   if (!DATA.terms || DATA.terms.length === 0){
     wrap.innerHTML = '<div class="hint">No terms closed yet.</div>';
     return;
@@ -15573,7 +15645,7 @@ function renderTermHistory(){
     const totalOutstanding = t.studentBalances.reduce((s,b)=> s + (b.balance>0?b.balance:0), 0);
     return `<tr><td>${escapeHtml(t.label)}</td><td>${fmtDate(t.closedDate)}</td>
       <td class="num-cell">${fmtMoney(totalCollected)}</td><td class="num-cell">${fmtMoney(totalOutstanding)}</td>
-      <td style="white-space:nowrap;"><button class="btn btn-sm" onclick="viewTermDetail('${t.id}')">${session && session.role === 'admin' ? 'View / Edit' : 'View'}</button> ${session && session.role === 'admin' ? `<button class="btn btn-sm btn-danger" onclick="deleteTermAsk('${t.id}')">Delete</button>` : ''}</td></tr>`;
+      <td style="white-space:nowrap;"><button class="btn btn-sm" onclick="viewTermDetail('${t.id}')">${session && session.role === 'admin' ? 'View / Edit' : 'View'}</button> ${session && session.role === 'admin' && DATA.terms[DATA.terms.length - 1].id === t.id ? `<button class="btn btn-sm btn-gold" onclick="undoCloseAsk('${t.id}')">Undo this close</button> ` : ''}${session && session.role === 'admin' ? `<button class="btn btn-sm btn-danger" onclick="deleteTermAsk('${t.id}')">Delete</button>` : ''}</td></tr>`;
   }).join('');
   wrap.innerHTML = `<table><thead><tr><th>Term</th><th>Closed</th><th>Collected</th><th>Left Owing</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
 }
@@ -15592,9 +15664,47 @@ function deleteTermAsk(termId){
   document.body.appendChild(ov);
 }
 function deleteTermDo(termId){
+  const mode = (document.querySelector('input[name="dt-mode"]:checked') || {}).value || 'only';
+  termRemove(termId, mode);
+}
+/* Undo a mistaken close: the saved term goes, its payments return to the live log and every pupil's opening balance
+   goes back to what it was just before the close. Scores, term dates and the fee schedule are NOT touched. */
+function undoCloseAsk(termId){
+  if (!session || session.role !== 'admin'){ toast('Only the admin can undo a close.'); return; }
+  const t = (DATA.terms || []).find(x => x.id === termId); if (!t || DATA.terms[DATA.terms.length - 1].id !== t.id) return;
+  const back = {}; (t.payments || []).forEach(p => { back[p.studentId] = (back[p.studentId] || 0) + (Number(p.amount) || 0); });
+  const bal = {}; (t.studentBalances || []).forEach(b => { bal[b.studentId] = b; });
+  let nowTot = 0, afterTot = 0, changed = 0, carryNow = 0, carryAfter = 0;
+  (DATA.students || []).forEach(s => {
+    const st = studentStats(s); if (!st.feeKnown) return;
+    const b = bal[s.id], cNow = s.carryForward || 0, cAft = b ? (b.carryForwardIn || 0) : cNow;
+    const aft = st.fee + cAft - (st.paid + (back[s.id] || 0));
+    nowTot += Math.max(0, st.balance); afterTot += Math.max(0, aft); carryNow += cNow; carryAfter += cAft;
+    if (Math.abs(aft - st.balance) > 0.004) changed++;
+  });
+  const nPay = (t.payments || []).length;
+  let ov = document.getElementById('dt-ov'); if (ov) ov.remove();
+  ov = document.createElement('div'); ov.id = 'dt-ov'; ov.style.cssText = 'position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:14px;';
+  ov.innerHTML = '<div style="background:var(--paper,#fff);border-radius:16px;max-width:500px;width:100%;padding:18px 20px;box-shadow:0 20px 60px rgba(0,0,0,.35);max-height:92vh;overflow:auto;">'
+    + '<h3 style="margin:0 0 6px;">Undo this close?</h3><p style="margin:0 0 10px;"><b>' + escapeHtml(t.label) + '</b>, closed ' + fmtDate(t.closedDate) + '. Use this when a term was closed twice by mistake: the later close is taken back, and the earlier one stays.</p>'
+    + '<div style="background:#f3f6fb;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px;line-height:1.6;">'
+    + '<b>What will change</b><br>• This saved term is removed from Term History.<br>• ' + nPay + ' payment' + (nPay === 1 ? '' : 's') + ' saved in it go back into the live payment log.<br>'
+    + '• Pupils\' opening balances go back to what they were just before this close (' + changed + ' pupil' + (changed === 1 ? '' : 's') + ' affected).<br>'
+    + '• Total opening balances carried in: <b>' + fmtMoney(carryNow) + '</b> → <b>' + fmtMoney(carryAfter) + '</b><br>'
+    + '• Total owing on the Students page: <b>' + fmtMoney(nowTot) + '</b> → <b>' + fmtMoney(afterTot) + '</b></div>'
+    + '<div style="background:#eefaf1;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px;line-height:1.6;"><b>What stays exactly as it is</b><br>• Scores and remarks (and the copies saved in class history)<br>• Attendance and the term dates<br>• The Fee Schedule<br>• Every earlier closed term</div>'
+    + '<p class="hint" style="margin:10px 0;">A backup file downloads first. Do this on one device, then wait for it to sync before using the other devices.</p>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end;"><button class="btn" onclick="document.getElementById(\'dt-ov\').remove()">Cancel</button><button class="btn btn-gold" onclick="undoCloseDo(\'' + t.id + '\')">Undo this close</button></div></div>';
+  document.body.appendChild(ov);
+}
+function undoCloseDo(termId){
+  if (!session || session.role !== 'admin') return;
+  try{ exportBackup(); }catch(e){}
+  termRemove(termId, 'undo');
+}
+function termRemove(termId, mode){
   if (!session || session.role !== 'admin') return;
   const t = (DATA.terms || []).find(x => x.id === termId); if (!t) return;
-  const mode = (document.querySelector('input[name="dt-mode"]:checked') || {}).value || 'only';
   let restored = 0;
   if (mode === 'undo' && DATA.terms[DATA.terms.length - 1].id === t.id){
     const have = new Set((DATA.payments || []).map(p => p.id));
